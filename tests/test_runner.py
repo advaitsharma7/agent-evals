@@ -109,3 +109,41 @@ async def test_output_order_is_deterministic_despite_completion_order() -> None:
 async def test_invalid_concurrency_rejected() -> None:
     with pytest.raises(ValueError, match="concurrency"):
         await run_suite(parse_suite(many_tasks(1)), SlowAgent(), concurrency=0)
+
+
+async def test_timeout_becomes_error_without_stalling_the_run() -> None:
+    class Hangs:
+        async def run(self, task_input: AgentInput) -> AgentResult:
+            await asyncio.sleep(30)
+            return AgentResult(output="never")
+
+    text = "name: t\ntasks:\n  - {id: slow, input: x, timeout_s: 0.05, checks: [json_valid]}\n"
+    records = await run_suite(parse_suite(text), Hangs())
+    assert records[0].status == "error"
+    assert records[0].result.error == "timed out after 0.05s"
+
+
+async def test_latency_is_measured_when_adapter_does_not_report_it() -> None:
+    records = await run_suite(parse_suite(many_tasks(1)), SlowAgent())
+    latency = records[0].result.latency_ms
+    assert latency is not None
+    assert latency >= 10
+
+
+async def test_adapter_reported_latency_is_kept() -> None:
+    class Reports:
+        async def run(self, task_input: AgentInput) -> AgentResult:
+            return AgentResult(output="ok", latency_ms=1234.0)
+
+    records = await run_suite(parse_suite(many_tasks(1)), Reports())
+    assert records[0].result.latency_ms == 1234.0
+
+
+async def test_exception_escaping_an_adapter_is_an_error_result() -> None:
+    class Raises:
+        async def run(self, task_input: AgentInput) -> AgentResult:
+            raise RuntimeError("adapter bug")
+
+    records = await run_suite(parse_suite(many_tasks(1)), Raises())
+    assert records[0].status == "error"
+    assert records[0].result.error == "RuntimeError: adapter bug"
