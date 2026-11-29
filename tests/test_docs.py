@@ -77,3 +77,19 @@ def test_documented_http_placeholders_are_all_real() -> None:
     for name in ("input", "messages", "context", "task_id", "seed", "attempt"):
         assert name in names
         assert f"`${name}`" in page
+
+
+def test_judge_docs_example_reply_parses() -> None:
+    from agent_evals.judges.base import parse_verdict
+
+    block = re.findall(r"```json\n(.*?)```", (DOCS / "judges.md").read_text(), re.DOTALL)[0]
+    verdict = parse_verdict(block)
+    assert verdict.passed
+    assert verdict.score == 0.85
+
+
+def test_judge_docs_suite_snippet_loads() -> None:
+    block = yaml_blocks("judges.md")[0]
+    document = {"name": "x", "tasks": [{"id": "a", "input": "hi", **yaml.safe_load(block)}]}
+    check = parse_suite(yaml.safe_dump(document)).tasks[0].checks[0]
+    assert check.params["threshold"] == 0.8
