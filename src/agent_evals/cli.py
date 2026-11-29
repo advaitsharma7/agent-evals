@@ -12,13 +12,15 @@ from rich.table import Table
 
 from agent_evals.agents.config import AgentConfigError, build_agent, load_agent_config
 from agent_evals.checks.base import CheckConfigError
+from agent_evals.compare import compare_runs
 from agent_evals.execute import execute_run
 from agent_evals.importing import ImportPathError
 from agent_evals.judges.base import JudgeError
 from agent_evals.judges.factory import PROVIDERS, build_judge
 from agent_evals.loader import SuiteError, load_suite
+from agent_evals.reports.compare_md import comparison_markdown
 from agent_evals.reports.fmt import interval, pct
-from agent_evals.reports.terminal import print_failures, print_run
+from agent_evals.reports.terminal import print_comparison, print_failures, print_run
 from agent_evals.results import AttemptRecord
 from agent_evals.storage import RunStore, StorageError, read_summary
 from agent_evals.tracing import TracingUnavailableError, console_tracer, get_tracer
@@ -164,3 +166,33 @@ def show(
     console = Console()
     print_run(console, summary)
     print_failures(console, attempts, limit=failures)
+
+
+@app.command()
+def compare(
+    base: Annotated[str, typer.Argument(help="Baseline run (id, prefix, latest~N or path).")],
+    head: Annotated[str, typer.Argument(help="Run to check against the baseline.")],
+    runs_dir: RunsDir = Path("runs"),
+    output_format: Annotated[str, typer.Option("--format", help="table or markdown.")] = "table",
+    output: Annotated[Path | None, typer.Option(help="Write the output here, not stdout.")] = None,
+    pass_threshold: Annotated[
+        float, typer.Option(min=0, max=1, help="Pass rate at which a task counts as passing.")
+    ] = 0.5,
+) -> None:
+    """Compare two runs: per-task flips, suite delta, cost and latency."""
+    if output_format not in ("table", "markdown"):
+        fail(f"unknown format {output_format!r}; use table or markdown")
+    store = RunStore(runs_dir)
+    try:
+        comparison = compare_runs(store.load(base), store.load(head), pass_threshold)
+    except USER_ERRORS as exc:
+        fail(str(exc))
+    if output_format == "markdown":
+        text = comparison_markdown(comparison)
+        if output is None:
+            typer.echo(text, nl=False)
+        else:
+            output.write_text(text, encoding="utf-8")
+        return
+    console = Console(file=output.open("w", encoding="utf-8")) if output else Console()
+    print_comparison(console, comparison)
