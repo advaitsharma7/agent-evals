@@ -6,11 +6,14 @@ import difflib
 import inspect
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from agent_evals.models import AgentResult, CheckSpec, Task
+
+if TYPE_CHECKING:
+    from agent_evals.judges.base import Judge
 
 Status = Literal["pass", "fail", "error"]
 
@@ -50,7 +53,7 @@ class CheckContext:
 
     result: AgentResult
     task: Task
-    judge: Any = None
+    judge: Judge | None = None
 
 
 class StrictParams(BaseModel):
