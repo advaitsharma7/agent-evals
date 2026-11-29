@@ -58,3 +58,22 @@ def test_the_custom_check_example_runs() -> None:
     assert asyncio.run(
         run_check(CheckSpec(type="contains", params={"value": "Hi"}), CheckContext(result, task))
     ).passed
+
+
+def test_agent_config_examples_in_agents_md_parse() -> None:
+    from agent_evals.agents.config import parse_agent_config
+
+    blocks = yaml_blocks("agents.md")
+    configs = [parse_agent_config(yaml.safe_load(block)) for block in blocks]
+    assert [c.type for c in configs] == ["python", "http", "command"]
+
+
+def test_documented_http_placeholders_are_all_real() -> None:
+    from agent_evals.agents.http import request_values
+    from agent_evals.models import AgentInput
+
+    names = set(request_values(AgentInput(task_id="t", messages=[])))
+    page = (DOCS / "agents.md").read_text()
+    for name in ("input", "messages", "context", "task_id", "seed", "attempt"):
+        assert name in names
+        assert f"`${name}`" in page
