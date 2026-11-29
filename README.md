@@ -185,6 +185,17 @@ Environment variables:
 Progress goes to stderr, results to stdout, so `agent-evals compare ... --format
 markdown >> "$GITHUB_STEP_SUMMARY"` works as written.
 
+## Documentation
+
+- [Suites and tasks](docs/suites.md)
+- [Checks](docs/checks.md)
+- [Agents and adapters](docs/agents.md)
+- [LLM judges](docs/judges.md)
+- [Statistics](docs/statistics.md)
+- [Runs, comparison and the gate](docs/runs-compare-gate.md)
+- [OpenTelemetry tracing](docs/tracing.md)
+- [The demo agents and the injection suite](docs/demo-agents.md)
+
 ## Design decisions and trade-offs
 
 - **Deterministic checks first, judge last.** Most requirements ("called the lookup

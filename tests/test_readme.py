@@ -138,3 +138,11 @@ def test_development_commands_match_the_ci_workflow() -> None:
     for command in ("ruff check .", "ruff format --check .", "mypy --strict src"):
         assert command in README
         assert command in ci
+
+
+def test_every_docs_page_is_linked_from_the_readme_and_every_link_resolves() -> None:
+    linked = set(re.findall(r"\]\((docs/[\w-]+\.md)\)", README))
+    pages = {f"docs/{p.name}" for p in (ROOT / "docs").glob("*.md")}
+    assert linked == pages
+    for target in re.findall(r"\]\(((?!http)[^)#]+)\)", README):
+        assert (ROOT / target).exists(), target
