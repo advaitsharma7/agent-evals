@@ -25,6 +25,7 @@ from agent_evals.reports.html import run_html
 from agent_evals.reports.run_md import run_markdown
 from agent_evals.reports.terminal import print_comparison, print_failures, print_run
 from agent_evals.results import AttemptRecord
+from agent_evals.scaffold import write_scaffold
 from agent_evals.storage import RunStore, StorageError, read_summary
 from agent_evals.tracing import TracingUnavailableError, console_tracer, get_tracer
 
@@ -274,3 +275,22 @@ def report(
     target = output or directory / default_name
     target.write_text(text, encoding="utf-8")
     typer.echo(f"wrote {target}")
+
+
+@app.command()
+def init(
+    directory: Annotated[Path, typer.Argument(help="Where to create the starter files.")] = Path(
+        "evals"
+    ),
+    force: Annotated[bool, typer.Option(help="Overwrite existing files.")] = False,
+) -> None:
+    """Scaffold a starter suite and agent config."""
+    try:
+        written = write_scaffold(directory, overwrite=force)
+    except FileExistsError as exc:
+        fail(str(exc))
+    for path in written:
+        typer.echo(f"created {path}")
+    typer.echo(
+        f"next: agent-evals run {directory / 'suite.yaml'} --agent {directory / 'agent.yaml'}"
+    )
