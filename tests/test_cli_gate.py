@@ -73,3 +73,17 @@ def test_unknown_baseline_is_exit_code_2_not_1(tmp_path: Path) -> None:
     result = runner.invoke(app, ["gate", "--baseline", "nope", "--runs-dir", runs])
     assert result.exit_code == 2
     assert "no run matching 'nope'" in result.stderr
+
+
+def test_a_committed_baseline_json_works_for_gate_and_compare(tmp_path: Path) -> None:
+    runs = runs_toy_then_naive(tmp_path)
+    toy_dir = sorted(p for p in Path(runs).iterdir() if p.is_dir())[0]
+    baseline = tmp_path / "baseline.json"
+    baseline.write_text((toy_dir / "summary.json").read_text())
+    gate = runner.invoke(app, ["gate", "--baseline", str(baseline), "--runs-dir", runs])
+    assert gate.exit_code == 1
+    compare = runner.invoke(
+        app, ["compare", str(baseline), "latest", "--runs-dir", runs, "--format", "markdown"]
+    )
+    assert compare.exit_code == 0
+    assert "REGRESSED" in compare.stdout

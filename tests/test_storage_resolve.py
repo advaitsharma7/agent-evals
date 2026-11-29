@@ -59,3 +59,12 @@ def test_paths_to_directory_or_summary_file(store: RunStore, tmp_path: Path) -> 
 def test_latest_on_empty_store(tmp_path: Path) -> None:
     with pytest.raises(StorageError, match="only 0 run"):
         RunStore(tmp_path).resolve("latest")
+
+
+def test_load_accepts_any_summary_file_such_as_a_committed_baseline(
+    store: RunStore, tmp_path: Path
+) -> None:
+    baseline = tmp_path / "baseline.json"
+    baseline.write_text((store.resolve("latest") / "summary.json").read_text())
+    loaded = RunStore(tmp_path / "elsewhere").load(str(baseline))
+    assert loaded.run_id == "20260102T000003Z-bbbbcc"

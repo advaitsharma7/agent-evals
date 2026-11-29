@@ -173,7 +173,14 @@ class RunStore:
         raise StorageError(f"{ref!r} is ambiguous: {', '.join(matches[:5])}")
 
     def load(self, ref: str) -> RunSummary:
-        """Resolve ``ref`` and read its summary."""
+        """Read the summary ``ref`` points to.
+
+        Besides everything :meth:`resolve` accepts, ``ref`` may be any path to a summary
+        JSON file, e.g. a ``baseline.json`` committed to the repository.
+        """
+        path = Path(ref)
+        if path.is_file():
+            return read_summary(path)
         return read_summary(self.resolve(ref) / "summary.json")
 
     def run_dir(self, run_id: str) -> Path:
