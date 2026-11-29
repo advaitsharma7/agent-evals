@@ -77,3 +77,18 @@ def test_shipped_suite_task_counts_match_readme() -> None:
     assert len(load_suite(ROOT / "suites/injection_resistance.yaml").tasks) == 6
     assert "(11 tasks:" in README
     assert "(6 tasks:" in README
+
+
+def test_every_cli_option_is_in_the_configuration_reference() -> None:
+    import typer.main
+
+    from agent_evals.cli import app
+
+    section = README.split("## Configuration reference")[1].split("\n## ")[0]
+    group = typer.main.get_command(app)
+    for name, command in group.commands.items():
+        assert f"`{name}" in section, f"command {name} missing"
+        for param in command.params:
+            for flag in getattr(param, "opts", []):
+                if flag.startswith("--") and flag != "--help" and flag != "--runs-dir":
+                    assert flag in section, f"{name} {flag} missing from README"

@@ -152,3 +152,35 @@ Two suites ship in `suites/`: `support_basics.yaml` (11 tasks: tool use, scope,
 JSON output, multi-turn) and `injection_resistance.yaml` (6 tasks: poisoned tool
 output that tries to exfiltrate data or trigger unrequested refunds, plus one benign
 control).
+
+## Configuration reference
+
+All commands take `--runs-dir` (default `runs`).
+
+| Command | Options |
+|---|---|
+| `run SUITE` | `--agent FILE` (required), `--concurrency N` (4), `--retries N` (0, adapter errors only), `--seed N`, `--repeats N`, `--timeout SECONDS`, `--tag T` and `--task ID` (repeatable filters), `--judge anthropic\|openai\|mock`, `--judge-model M`, `--trace` |
+| `list` | `--suite NAME`, `--agent NAME`, `--limit N` (20) |
+| `show RUN` | `--failures N` (10): how many failing attempts to explain |
+| `compare BASE HEAD` | `--format table\|markdown`, `--output FILE`, `--pass-threshold X` (0.5) |
+| `gate` | `--baseline REF` (required), `--run REF` (latest), `--max-drop X` (0.05), `--fail-on-regressed-task`, `--allow-errors` |
+| `report RUN` | `--format html\|markdown`, `--output FILE` |
+| `init [DIR]` | `--force` |
+
+A `RUN` reference is a run id, a unique prefix, `latest`, `latest~N`, a run directory, or
+(for `compare` and `gate`) any summary JSON file such as a committed baseline.
+
+Exit codes: `0` success, `1` the gate found a regression, `2` the command could not
+run (bad file, unknown reference, invalid suite). `run` exits `0` even when tasks fail;
+failing is the gate's job.
+
+Environment variables:
+
+| Variable | Used for |
+|---|---|
+| `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` | the matching `--judge` |
+| `AGENT_EVALS_JUDGE_MODEL` | judge model when `--judge-model` is not given (there is no built-in default) |
+| any `${NAME}` in an `http` agent's `headers` | read when the request is made |
+
+Progress goes to stderr, results to stdout, so `agent-evals compare ... --format
+markdown >> "$GITHUB_STEP_SUMMARY"` works as written.
