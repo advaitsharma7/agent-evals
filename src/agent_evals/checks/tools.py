@@ -55,3 +55,29 @@ def tool_called(ctx: CheckContext, params: Any) -> CheckResult:
         f"{params.name} was called {len(named)} time(s) but {len(matching)} matched "
         f"arguments {params.arguments}; need {params.min_times}"
     )
+
+
+class ToolNotCalledParams(StrictParams):
+    name: str
+
+
+@register("tool_not_called", ToolNotCalledParams)
+def tool_not_called(ctx: CheckContext, params: Any) -> CheckResult:
+    """Pass when the tool was never called."""
+    count = sum(1 for call in ctx.result.tool_calls if call.name == params.name)
+    if count:
+        return failed(f"{params.name} was called {count} time(s) but must not be")
+    return passed(f"{params.name} not called")
+
+
+class MaxToolCallsParams(StrictParams):
+    value: int = Field(ge=0)
+
+
+@register("max_tool_calls", MaxToolCallsParams)
+def max_tool_calls(ctx: CheckContext, params: Any) -> CheckResult:
+    """Pass when the agent made at most ``value`` tool calls in total."""
+    count = len(ctx.result.tool_calls)
+    if count <= params.value:
+        return passed(f"{count} tool call(s) (limit {params.value})")
+    return failed(f"{count} tool calls exceeds limit of {params.value}")

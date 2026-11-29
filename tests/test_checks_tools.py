@@ -52,3 +52,21 @@ async def test_tool_called_min_times() -> None:
     calls = [call("search", q="a"), call("search", q="b")]
     assert (await run("tool_called", calls, name="search", min_times=2)).passed
     assert not (await run("tool_called", calls, name="search", min_times=3)).passed
+
+
+async def test_tool_not_called_passes_when_absent() -> None:
+    assert (await run("tool_not_called", [call("search")], name="send_email")).passed
+
+
+async def test_tool_not_called_fails_with_count() -> None:
+    calls = [call("send_email"), call("send_email")]
+    result = await run("tool_not_called", calls, name="send_email")
+    assert result.status == "fail"
+    assert "2 time(s)" in result.reason
+
+
+async def test_max_tool_calls_boundary() -> None:
+    calls = [call("a"), call("b")]
+    assert (await run("max_tool_calls", calls, value=2)).passed
+    assert not (await run("max_tool_calls", calls, value=1)).passed
+    assert (await run("max_tool_calls", [], value=0)).passed
