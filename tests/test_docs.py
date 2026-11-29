@@ -1,5 +1,6 @@
 """Docs stay honest: examples in docs/ must parse with the real loader."""
 
+import asyncio
 import re
 from pathlib import Path
 
@@ -129,3 +130,31 @@ def test_gate_exit_codes_documented_in_runs_doc_are_the_real_ones(tmp_path: Path
         "`0` the run is acceptable, `1` it regressed, `2`"
         in (DOCS / "runs-compare-gate.md").read_text()
     )
+
+
+def test_documented_span_names_and_attributes_are_what_the_runner_emits() -> None:
+    from opentelemetry.sdk.trace import TracerProvider
+    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+
+    from agent_evals.models import AgentInput, AgentResult, Usage
+    from agent_evals.runner import run_suite
+    from agent_evals.tracing import OtelTracer
+
+    class Priced:
+        async def run(self, task_input: AgentInput) -> AgentResult:
+            return AgentResult(
+                output="ok", usage=Usage(input_tokens=1, output_tokens=1, cost_usd=0.1)
+            )
+
+    exporter = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    suite = parse_suite("name: s\ntasks:\n  - {id: a, input: x, checks: [{contains: ok}]}\n")
+    asyncio.run(run_suite(suite, Priced(), tracer=OtelTracer(provider.get_tracer("t"))))
+
+    page = (DOCS / "tracing.md").read_text()
+    for span in exporter.get_finished_spans():
+        assert f"`{span.name}`" in page
+        for attribute in span.attributes or {}:
+            assert f"`{attribute}`" in page, f"{attribute} undocumented on {span.name}"
