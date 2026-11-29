@@ -109,3 +109,25 @@ def parse_verdict(text: str) -> JudgeVerdict:
     if verdict is None:
         verdict = score >= 0.5
     return JudgeVerdict(score=score, passed=verdict, reason=str(data.get("reason", "")))
+
+
+RETRY_NOTICE = (
+    "\n\nYour previous reply could not be parsed. Reply with ONLY the JSON object, no other text."
+)
+
+
+class LLMJudge:
+    """Shared judge logic: build the prompt, call the model, parse, retry once.
+
+    Subclasses implement :meth:`complete` for one provider.
+    """
+
+    async def complete(self, system: str, prompt: str) -> str:
+        raise NotImplementedError
+
+    async def judge(self, rubric: str, task: Task, result: AgentResult) -> JudgeVerdict:
+        prompt = build_prompt(rubric, task, result)
+        try:
+            return parse_verdict(await self.complete(SYSTEM_PROMPT, prompt))
+        except JudgeParseError:
+            return parse_verdict(await self.complete(SYSTEM_PROMPT, prompt + RETRY_NOTICE))
