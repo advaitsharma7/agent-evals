@@ -23,8 +23,14 @@ def evaluate_gate(
     baseline: RunSummary,
     head: RunSummary,
     max_drop: float = 0.05,
+    fail_on_regressed_task: bool = False,
 ) -> GateResult:
-    """Fail when the suite pass rate fell by more than ``max_drop`` (absolute, 0-1)."""
+    """Fail when the suite pass rate fell by more than ``max_drop`` (absolute, 0-1).
+
+    With ``fail_on_regressed_task`` it also fails if any single task flipped from
+    passing to failing, even when the suite-level drop is small: one important task
+    breaking can hide inside a healthy average.
+    """
     if not 0 <= max_drop <= 1:
         raise ValueError(f"max_drop must be between 0 and 1, got {max_drop}")
     comparison = compare_runs(baseline, head)
@@ -39,4 +45,9 @@ def evaluate_gate(
                     f"pass rate fell {drop:.1%} ({comparison.base_rate:.1%} -> "
                     f"{comparison.head_rate:.1%}), more than the allowed {max_drop:.1%}"
                 )
+    if fail_on_regressed_task:
+        regressed = comparison.of_kind("regressed")
+        if regressed:
+            names = ", ".join(d.task_id for d in regressed)
+            reasons.append(f"{len(regressed)} task(s) regressed from passing to failing: {names}")
     return GateResult(passed=not reasons, reasons=reasons, comparison=comparison)

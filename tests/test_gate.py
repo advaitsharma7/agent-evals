@@ -65,3 +65,25 @@ def test_comparison_is_attached() -> None:
     result = evaluate_gate(run_summary("b", BASE), run_summary("h", BASE))
     assert result.comparison is not None
     assert result.comparison.head_id == "h"
+
+
+def test_regressed_task_is_ignored_unless_requested() -> None:
+    base = run_summary("b", {**{f"t{i}": "pppp" for i in range(20)}, "key": "pppp"})
+    head = run_summary("h", {**{f"t{i}": "pppp" for i in range(20)}, "key": "ffff"})
+    assert evaluate_gate(base, head, max_drop=0.5).passed
+
+
+def test_regressed_task_fails_when_requested() -> None:
+    base = run_summary("b", {**{f"t{i}": "pppp" for i in range(20)}, "key": "pppp"})
+    head = run_summary("h", {**{f"t{i}": "pppp" for i in range(20)}, "key": "ffff"})
+    result = evaluate_gate(base, head, max_drop=0.5, fail_on_regressed_task=True)
+    assert not result.passed
+    assert "1 task(s) regressed" in result.reasons[0]
+    assert "key" in result.reasons[0]
+
+
+def test_both_rules_report_independently() -> None:
+    base = run_summary("b", {"a": "pppp", "b": "pppp"})
+    head = run_summary("h", {"a": "ffff", "b": "pppp"})
+    result = evaluate_gate(base, head, max_drop=0.1, fail_on_regressed_task=True)
+    assert len(result.reasons) == 2
