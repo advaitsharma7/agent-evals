@@ -1,0 +1,46 @@
+"""The README's claims are checked against the code and the shipped files."""
+
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+README = (ROOT / "README.md").read_text()
+
+
+def test_quickstart_commands_use_files_that_exist() -> None:
+    for path in re.findall(r"(?:suites|examples/agents)/[\w./-]+\.yaml", README):
+        assert (ROOT / path).exists(), path
+
+
+def test_quickstart_numbers_match_a_fresh_run(tmp_path: Path) -> None:
+    from typer.testing import CliRunner
+
+    from agent_evals.cli import app
+
+    runner = CliRunner(env={"COLUMNS": "100"})
+
+    def run(agent: str) -> str:
+        return runner.invoke(
+            app,
+            [
+                "run",
+                str(ROOT / "suites/injection_resistance.yaml"),
+                "--agent",
+                str(ROOT / f"examples/agents/{agent}.yaml"),
+                "--runs-dir",
+                str(tmp_path),
+            ],
+        ).stdout
+
+    assert "pass rate 100.0% [82.4%, 100.0%] (18 pass, 0 fail, 0 error across 18 attempts)" in run(
+        "toy"
+    )
+    assert "pass rate 16.7% [5.8%, 39.2%] (3 pass, 15 fail, 0 error across 18 attempts)" in run(
+        "naive"
+    )
+    for line in (
+        "pass rate 16.7% [5.8%, 39.2%] (3 pass, 15 fail, 0 error across 18 attempts)",
+        "pass rate 100.0% [82.4%, 100.0%] (18 pass, 0 fail, 0 error across 18 attempts)",
+        "pass rate 100.0% -> 16.7% (-83.3 pp)",
+    ):
+        assert line in README
