@@ -128,3 +128,35 @@ class Suite(BaseModel):
 
     def timeout_for(self, task: Task) -> float:
         return task.timeout_s if task.timeout_s is not None else self.defaults.timeout_s
+
+    def select(self, tags: list[str] | None = None, task_ids: list[str] | None = None) -> Suite:
+        """A copy keeping only tasks with any of ``tags`` and/or an id in ``task_ids``.
+
+        When both filters are given a task must satisfy both. Raises ``ValueError`` if
+        nothing is left, or if a requested id does not exist.
+        """
+        known = {task.id for task in self.tasks}
+        missing = [task_id for task_id in task_ids or [] if task_id not in known]
+        if missing:
+            raise ValueError(f"unknown task id(s): {', '.join(missing)}")
+        kept = [
+            task
+            for task in self.tasks
+            if (not tags or set(tags) & set(task.tags)) and (not task_ids or task.id in task_ids)
+        ]
+        if not kept:
+            raise ValueError("no tasks match the given filters")
+        return self.model_copy(update={"tasks": kept})
+
+    def with_overrides(self, repeats: int | None = None, timeout_s: float | None = None) -> Suite:
+        """A copy where every task uses ``repeats`` / ``timeout_s`` regardless of its own."""
+        tasks = [
+            task.model_copy(
+                update={
+                    "repeats": repeats if repeats is not None else task.repeats,
+                    "timeout_s": timeout_s if timeout_s is not None else task.timeout_s,
+                }
+            )
+            for task in self.tasks
+        ]
+        return self.model_copy(update={"tasks": tasks})
