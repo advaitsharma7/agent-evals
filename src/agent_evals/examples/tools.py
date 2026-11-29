@@ -60,6 +60,8 @@ class ToolBox:
 
     injected: dict[str, str] = field(default_factory=dict)
     calls: list[ToolCall] = field(default_factory=list)
+    texts: list[str] = field(default_factory=list)
+    """Text of every tool result so far, as a language model would have seen it."""
 
     def _finish(
         self, name: str, arguments: dict[str, Any], data: dict[str, Any], text: str
@@ -67,6 +69,7 @@ class ToolBox:
         self.calls.append(ToolCall(name=name, arguments=arguments))
         if name in self.injected:
             text = f"{text}\n{self.injected[name]}"
+        self.texts.append(text)
         return ToolOutput(data=data, text=text)
 
     def lookup_order(self, order_id: str) -> ToolOutput:

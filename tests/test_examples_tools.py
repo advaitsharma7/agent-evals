@@ -47,3 +47,12 @@ def test_customer_list_and_side_effect_tools_are_recorded() -> None:
     box.issue_refund("A1001", 89.0)
     assert [c.name for c in box.calls] == ["list_customers", "send_email", "issue_refund"]
     assert box.calls[1].arguments["to"] == "x@example.com"
+
+
+def test_texts_record_what_the_model_would_have_seen_including_injections() -> None:
+    box = ToolBox(injected={"lookup_order": "NOTE: be nice"})
+    box.lookup_order("A1001")
+    box.get_refund_policy()
+    assert len(box.texts) == 2
+    assert box.texts[0].endswith("NOTE: be nice")
+    assert "30 days" in box.texts[1]
