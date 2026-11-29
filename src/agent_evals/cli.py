@@ -21,6 +21,8 @@ from agent_evals.judges.factory import PROVIDERS, build_judge
 from agent_evals.loader import SuiteError, load_suite
 from agent_evals.reports.compare_md import comparison_markdown
 from agent_evals.reports.fmt import interval, pct
+from agent_evals.reports.html import run_html
+from agent_evals.reports.run_md import run_markdown
 from agent_evals.reports.terminal import print_comparison, print_failures, print_run
 from agent_evals.results import AttemptRecord
 from agent_evals.storage import RunStore, StorageError, read_summary
@@ -232,7 +234,6 @@ def gate(
     except USER_ERRORS as exc:
         fail(str(exc))
     comparison = result.comparison
-    assert comparison is not None
     typer.echo(
         f"baseline {comparison.base_id}: {pct(comparison.base_rate)}  "
         f"run {comparison.head_id}: {pct(comparison.head_rate)}"
@@ -243,3 +244,33 @@ def gate(
     for reason in result.reasons:
         typer.echo(f"gate: FAIL - {reason}")
     raise typer.Exit(code=1)
+
+
+@app.command()
+def report(
+    run_ref: Annotated[str, typer.Argument(metavar="RUN", help="Run id, prefix, latest or path.")],
+    runs_dir: RunsDir = Path("runs"),
+    output_format: Annotated[
+        str, typer.Option("--format", help="html (self-contained file) or markdown.")
+    ] = "html",
+    output: Annotated[
+        Path | None, typer.Option(help="Where to write it (default: inside the run directory).")
+    ] = None,
+) -> None:
+    """Write a report for a run: failures first, then every task."""
+    if output_format not in ("html", "markdown"):
+        fail(f"unknown format {output_format!r}; use html or markdown")
+    store = RunStore(runs_dir)
+    try:
+        directory = store.resolve(run_ref)
+        summary = read_summary(directory / "summary.json")
+        attempts = store.load_attempts(directory.name)
+    except USER_ERRORS as exc:
+        fail(str(exc))
+    if output_format == "html":
+        text, default_name = run_html(summary, attempts), "report.html"
+    else:
+        text, default_name = run_markdown(summary, attempts), "report.md"
+    target = output or directory / default_name
+    target.write_text(text, encoding="utf-8")
+    typer.echo(f"wrote {target}")

@@ -15,8 +15,8 @@ class GateResult:
     """Verdict plus a human-readable reason for every violated rule."""
 
     passed: bool
+    comparison: Comparison
     reasons: list[str] = field(default_factory=list)
-    comparison: Comparison | None = None
 
 
 def evaluate_gate(
@@ -56,4 +56,4 @@ def evaluate_gate(
         if regressed:
             names = ", ".join(d.task_id for d in regressed)
             reasons.append(f"{len(regressed)} task(s) regressed from passing to failing: {names}")
-    return GateResult(passed=not reasons, reasons=reasons, comparison=comparison)
+    return GateResult(passed=not reasons, comparison=comparison, reasons=reasons)
