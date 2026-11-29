@@ -87,3 +87,15 @@ def test_both_rules_report_independently() -> None:
     head = run_summary("h", {"a": "ffff", "b": "pppp"})
     result = evaluate_gate(base, head, max_drop=0.1, fail_on_regressed_task=True)
     assert len(result.reasons) == 2
+
+
+def test_errors_fail_the_gate_by_default() -> None:
+    head = run_summary("h", {**BASE, "a": "ppppe"})
+    result = evaluate_gate(run_summary("b", BASE), head)
+    assert not result.passed
+    assert "1 attempt(s) ended in error" in result.reasons[0]
+
+
+def test_errors_can_be_allowed() -> None:
+    head = run_summary("h", {**BASE, "a": "ppppe"})
+    assert evaluate_gate(run_summary("b", BASE), head, allow_errors=True).passed

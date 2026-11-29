@@ -24,6 +24,7 @@ def evaluate_gate(
     head: RunSummary,
     max_drop: float = 0.05,
     fail_on_regressed_task: bool = False,
+    allow_errors: bool = False,
 ) -> GateResult:
     """Fail when the suite pass rate fell by more than ``max_drop`` (absolute, 0-1).
 
@@ -45,6 +46,11 @@ def evaluate_gate(
                     f"pass rate fell {drop:.1%} ({comparison.base_rate:.1%} -> "
                     f"{comparison.head_rate:.1%}), more than the allowed {max_drop:.1%}"
                 )
+    if head.stats.errors and not allow_errors:
+        reasons.append(
+            f"{head.stats.errors} attempt(s) ended in error and are not scored "
+            "(use --allow-errors to ignore)"
+        )
     if fail_on_regressed_task:
         regressed = comparison.of_kind("regressed")
         if regressed:
