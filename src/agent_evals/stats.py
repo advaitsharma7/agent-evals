@@ -24,3 +24,32 @@ def wilson_interval(successes: int, trials: int, z: float = Z_95) -> tuple[float
     centre = (p + z2 / (2 * trials)) / denominator
     margin = z * math.sqrt(p * (1 - p) / trials + z2 / (4 * trials * trials)) / denominator
     return (max(0.0, centre - margin), min(1.0, centre + margin))
+
+
+def _check_sample(n: int, c: int, k: int) -> None:
+    if not 0 <= c <= n:
+        raise ValueError(f"need 0 <= correct <= attempts, got {c}/{n}")
+    if not 1 <= k <= n:
+        raise ValueError(f"k must satisfy 1 <= k <= attempts ({n}), got {k}")
+
+
+def pass_at_k(n: int, c: int, k: int) -> float:
+    """Probability that at least one of ``k`` attempts passes.
+
+    The unbiased estimator from the HumanEval paper: with ``c`` of ``n`` attempts
+    passing, ``1 - C(n-c, k) / C(n, k)``.
+    """
+    _check_sample(n, c, k)
+    if n - c < k:
+        return 1.0
+    return 1.0 - math.comb(n - c, k) / math.comb(n, k)
+
+
+def pass_hat_k(n: int, c: int, k: int) -> float:
+    """Probability that all ``k`` attempts pass (often written pass^k).
+
+    Unbiased estimate ``C(c, k) / C(n, k)``: the reliability measure for agents that
+    must work every time, not just once.
+    """
+    _check_sample(n, c, k)
+    return math.comb(c, k) / math.comb(n, k)
