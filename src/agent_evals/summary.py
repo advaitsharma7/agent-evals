@@ -7,7 +7,7 @@ from collections import defaultdict
 from pydantic import BaseModel, Field
 
 from agent_evals.results import AttemptRecord
-from agent_evals.stats import pass_at_k, pass_hat_k, wilson_interval
+from agent_evals.stats import pass_at_k, pass_hat_k, percentile, wilson_interval
 
 
 class TaskSummary(BaseModel):
@@ -66,6 +66,9 @@ class Stats(BaseModel):
     the same task are not independent samples of "the agent", so treat the interval as
     a lower bound on the real uncertainty (see the README's limitations).
     ``task_mean_pass_rate`` weights each task equally regardless of its repeats.
+    Latency covers every attempt that has a measurement. Token and cost totals sum only
+    attempts whose adapter reported usage (``usage_reported_attempts``); the cost total
+    is ``None`` when no attempt reported a cost.
     """
 
     attempts: int
@@ -76,6 +79,12 @@ class Stats(BaseModel):
     ci_low: float
     ci_high: float
     task_mean_pass_rate: float | None
+    latency_p50_ms: float | None = None
+    latency_p95_ms: float | None = None
+    usage_reported_attempts: int = 0
+    total_input_tokens: int = 0
+    total_output_tokens: int = 0
+    total_cost_usd: float | None = None
     tasks: list[TaskSummary] = Field(default_factory=list)
 
     @property
@@ -90,6 +99,9 @@ def summarize(attempts: list[AttemptRecord]) -> Stats:
     errors = sum(t.errors for t in tasks)
     scored = passes + fails
     low, high = wilson_interval(passes, scored)
+    latencies = [a.result.latency_ms for a in attempts if a.result.latency_ms is not None]
+    usages = [a.result.usage for a in attempts if a.result.usage is not None]
+    costs = [u.cost_usd for u in usages if u.cost_usd is not None]
     task_rates = [t.pass_rate for t in tasks if t.pass_rate is not None]
     return Stats(
         attempts=len(attempts),
@@ -100,5 +112,11 @@ def summarize(attempts: list[AttemptRecord]) -> Stats:
         ci_low=low,
         ci_high=high,
         task_mean_pass_rate=sum(task_rates) / len(task_rates) if task_rates else None,
+        latency_p50_ms=percentile(latencies, 50),
+        latency_p95_ms=percentile(latencies, 95),
+        usage_reported_attempts=len(usages),
+        total_input_tokens=sum(u.input_tokens or 0 for u in usages),
+        total_output_tokens=sum(u.output_tokens or 0 for u in usages),
+        total_cost_usd=sum(costs) if costs else None,
         tasks=tasks,
     )
