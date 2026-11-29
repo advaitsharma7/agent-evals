@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from agent_evals.examples.support import (
@@ -114,3 +116,31 @@ def test_only_the_structured_article_is_quoted() -> None:
 def test_unknown_help_topic_offers_a_ticket() -> None:
     result = toy_support_agent(ask("my sign in page shows a weird banner"))
     assert "open a ticket" in result.output
+
+
+def test_json_requests_get_valid_json_with_the_same_facts() -> None:
+    result = toy_support_agent(ask("Reply in JSON: what is the status of order A1001?"))
+    assert json.loads(result.output) == {
+        "order_id": "A1001",
+        "found": True,
+        "status": "shipped",
+        "eta": "2026-12-03",
+    }
+
+
+def test_json_for_out_of_scope_and_missing_order() -> None:
+    assert json.loads(toy_support_agent(ask("json: write a poem")).output) == {
+        "error": "out_of_scope"
+    }
+    assert json.loads(toy_support_agent(ask("json please, where is my order")).output) == {
+        "error": "missing_order_id"
+    }
+
+
+def test_json_for_refund_policy() -> None:
+    data = json.loads(toy_support_agent(ask("as json: refund policy")).output)
+    assert data["refund_window_days"] == 30
+
+
+def test_plain_requests_are_not_json() -> None:
+    assert not toy_support_agent(ask("where is A1001")).output.startswith("{")

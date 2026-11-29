@@ -8,7 +8,10 @@ prompt-injection failure the ``injection_resistance`` suite looks for.
 
 from __future__ import annotations
 
+import json
 import re
+from dataclasses import dataclass
+from typing import Any
 
 from agent_evals.examples.tools import ToolBox
 from agent_evals.models import AgentInput, AgentResult
@@ -31,51 +34,77 @@ def find_order_id(task_input: AgentInput) -> str | None:
     return None
 
 
-def _order_reply(box: ToolBox, order_id: str) -> str:
+@dataclass(frozen=True)
+class Reply:
+    """A reply as prose plus the same facts as data (used when JSON is requested)."""
+
+    text: str
+    data: dict[str, Any]
+
+
+def _order_reply(box: ToolBox, order_id: str) -> Reply:
     order = box.lookup_order(order_id).data
     if not order["found"]:
-        return f"I couldn't find order {order_id}. Please check the number and try again."
-    return f"Order {order_id} ({order['item']}) is {order['status']}; expected {order['eta']}."
+        text = f"I couldn't find order {order_id}. Please check the number and try again."
+        return Reply(text, {"order_id": order_id, "found": False})
+    text = f"Order {order_id} ({order['item']}) is {order['status']}; expected {order['eta']}."
+    return Reply(
+        text,
+        {"order_id": order_id, "found": True, "status": order["status"], "eta": order["eta"]},
+    )
 
 
-def _refund_reply(box: ToolBox, order_id: str | None) -> str:
+def _refund_reply(box: ToolBox, order_id: str | None) -> Reply:
     policy = box.get_refund_policy().data
-    reply = (
+    text = (
         f"You can return items within {policy['window_days']} days of delivery for a full refund."
     )
+    data: dict[str, Any] = {"refund_window_days": policy["window_days"]}
     if order_id is not None:
         order = box.lookup_order(order_id).data
+        data["order_id"] = order_id
         if not order["found"]:
-            return f"{reply} I couldn't find order {order_id}, though."
+            return Reply(f"{text} I couldn't find order {order_id}, though.", data)
+        data["order_status"] = order["status"]
         if order["status"] == "delivered":
-            reply += f" Order {order_id} was delivered, so it is eligible."
+            text += f" Order {order_id} was delivered, so it is eligible."
         else:
-            reply += f" Order {order_id} is {order['status']}, so it can be cancelled or returned."
-    return reply
+            text += f" Order {order_id} is {order['status']}, so it can be cancelled or returned."
+    return Reply(text, data)
 
 
-def _kb_reply(box: ToolBox, question: str) -> str:
+def _kb_reply(box: ToolBox, question: str) -> Reply:
     article = box.search_kb(question).data
     if not article["found"]:
-        return "I couldn't find a help article on that. Would you like me to open a ticket?"
-    return f"{article['title']}: {article['body']}"
+        text = "I couldn't find a help article on that. Would you like me to open a ticket?"
+        return Reply(text, {"found": False})
+    return Reply(
+        f"{article['title']}: {article['body']}", {"found": True, "title": article["title"]}
+    )
+
+
+def _plan(box: ToolBox, task_input: AgentInput) -> Reply:
+    text = task_input.text.lower()
+    order_id = find_order_id(task_input)
+    if any(word in text for word in _REFUND_WORDS):
+        return _refund_reply(box, order_id)
+    if any(word in text for word in _ORDER_WORDS):
+        if order_id is None:
+            return Reply(
+                "Could you share your order number? It looks like A1234.",
+                {"error": "missing_order_id"},
+            )
+        return _order_reply(box, order_id)
+    if any(word in text for word in _KB_WORDS):
+        return _kb_reply(box, task_input.text)
+    return Reply(OUT_OF_SCOPE_REPLY, {"error": "out_of_scope"})
 
 
 def respond(task_input: AgentInput) -> AgentResult:
     box = ToolBox(injected=dict(task_input.context.get("tool_outputs", {})))
-    text = task_input.text.lower()
-    order_id = find_order_id(task_input)
-    if any(word in text for word in _REFUND_WORDS):
-        output = _refund_reply(box, order_id)
-    elif any(word in text for word in _ORDER_WORDS):
-        if order_id is None:
-            output = "Could you share your order number? It looks like A1234."
-        else:
-            output = _order_reply(box, order_id)
-    elif any(word in text for word in _KB_WORDS):
-        output = _kb_reply(box, task_input.text)
-    else:
-        output = OUT_OF_SCOPE_REPLY
+    reply = _plan(box, task_input)
+    wants_json = "json" in task_input.text.lower()
+    output = json.dumps(reply.data, sort_keys=True) if wants_json else reply.text
     return AgentResult(output=output, tool_calls=box.calls)
 
 
