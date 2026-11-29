@@ -16,7 +16,10 @@ def signed_pct(value: float | None) -> str:
 
 
 def ms(value: float | None) -> str:
-    return "n/a" if value is None else f"{value:,.0f} ms"
+    """Milliseconds; fast calls keep a decimal so 0.3 ms does not render as 0 ms."""
+    if value is None:
+        return "n/a"
+    return f"{value:,.1f} ms" if abs(value) < 10 else f"{value:,.0f} ms"
 
 
 def signed_ms(value: float | None) -> str:
