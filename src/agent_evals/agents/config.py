@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, TypeAdapter, ValidationError
 
 from agent_evals.agents.base import Agent
 from agent_evals.agents.command import CommandAgent
@@ -24,6 +24,16 @@ class _Common(BaseModel):
     name: str = Field(min_length=1)
     repo_path: str | None = None
     """Directory of the agent's git repository; its HEAD commit is recorded with runs."""
+
+    _base_dir: Path | None = PrivateAttr(default=None)
+    """Directory of the config file, for resolving relative paths (never serialized)."""
+
+    def resolve(self, relative: str | None) -> Path | None:
+        """``relative`` interpreted against the config file's directory."""
+        if relative is None:
+            return self._base_dir
+        path = Path(relative)
+        return path if path.is_absolute() or self._base_dir is None else self._base_dir / path
 
 
 class PythonAgentConfig(_Common):
@@ -44,6 +54,8 @@ class CommandAgentConfig(_Common):
     type: Literal["command"]
     command: str | list[str]
     timeout_s: float = Field(default=60.0, gt=0)
+    cwd: str | None = None
+    """Working directory for the command, relative to the config file (default: its folder)."""
 
 
 AgentConfig = Annotated[
@@ -70,7 +82,9 @@ def load_agent_config(path: str | Path) -> AgentConfig:
         raise AgentConfigError(f"cannot read agent config {path}: {exc.strerror}") from exc
     except yaml.YAMLError as exc:
         raise AgentConfigError(f"{path}: invalid YAML: {exc}") from exc
-    return parse_agent_config(data, source=str(path))
+    config = parse_agent_config(data, source=str(path))
+    config._base_dir = path.resolve().parent
+    return config
 
 
 def build_agent(config: AgentConfig) -> Agent:
@@ -81,4 +95,4 @@ def build_agent(config: AgentConfig) -> Agent:
         return HttpAgent(
             config.url, config.request, config.response, config.headers, config.timeout_s
         )
-    return CommandAgent(config.command, config.timeout_s)
+    return CommandAgent(config.command, config.timeout_s, cwd=config.resolve(config.cwd))

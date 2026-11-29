@@ -6,6 +6,7 @@ import asyncio
 import json
 import shlex
 from collections.abc import Sequence
+from pathlib import Path
 
 from agent_evals.agents.base import coerce_result
 from agent_evals.models import AgentInput, AgentResult
@@ -19,11 +20,17 @@ class CommandAgent:
     reported as ``AgentResult.error``; on timeout the process is killed.
     """
 
-    def __init__(self, command: str | Sequence[str], timeout_s: float = 60.0) -> None:
+    def __init__(
+        self,
+        command: str | Sequence[str],
+        timeout_s: float = 60.0,
+        cwd: str | Path | None = None,
+    ) -> None:
         self._argv = shlex.split(command) if isinstance(command, str) else list(command)
         if not self._argv:
             raise ValueError("command must not be empty")
         self._timeout_s = timeout_s
+        self._cwd = str(cwd) if cwd is not None else None
 
     async def run(self, task_input: AgentInput) -> AgentResult:
         payload = task_input.model_dump_json().encode()
@@ -33,6 +40,7 @@ class CommandAgent:
                 stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
+                cwd=self._cwd,
             )
         except OSError as exc:
             return AgentResult(error=f"cannot start {self._argv[0]!r}: {exc.strerror}")

@@ -1,3 +1,5 @@
+import asyncio
+import sys
 from pathlib import Path
 
 import pytest
@@ -12,6 +14,7 @@ from agent_evals.agents.config import (
 )
 from agent_evals.agents.http import HttpAgent
 from agent_evals.agents.python import PythonAgent
+from agent_evals.models import AgentInput, Message
 
 
 def test_python_config_builds_python_agent() -> None:
@@ -59,3 +62,30 @@ def test_load_missing_or_bad_yaml(tmp_path: Path) -> None:
     bad.write_text("name: [oops")
     with pytest.raises(AgentConfigError, match="invalid YAML"):
         load_agent_config(bad)
+
+
+def test_command_runs_from_the_config_files_directory(tmp_path: Path) -> None:
+    (tmp_path / "agent.py").write_text(
+        'import json, os; print(json.dumps({"output": os.path.basename(os.getcwd())}))\n'
+    )
+    (tmp_path / "agent.yaml").write_text(
+        f"name: here\ntype: command\ncommand: [{sys.executable}, agent.py]\n"
+    )
+    agent = build_agent(load_agent_config(tmp_path / "agent.yaml"))
+    result = asyncio.run(
+        agent.run(AgentInput(task_id="t", messages=[Message(role="user", content="x")]))
+    )
+    assert result.output == tmp_path.name
+
+
+def test_cwd_option_is_relative_to_the_config_file(tmp_path: Path) -> None:
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "agent.yaml").write_text("name: a\ntype: command\ncommand: [echo]\ncwd: sub\n")
+    config = load_agent_config(tmp_path / "agent.yaml")
+    assert config.resolve("sub") == tmp_path.resolve() / "sub"
+
+
+def test_base_dir_is_not_serialized_into_the_config_dump(tmp_path: Path) -> None:
+    (tmp_path / "agent.yaml").write_text("name: a\ntype: command\ncommand: [echo]\n")
+    dump = load_agent_config(tmp_path / "agent.yaml").model_dump()
+    assert str(tmp_path) not in str(dump)
