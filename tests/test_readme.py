@@ -96,7 +96,8 @@ def test_every_cli_option_is_in_the_configuration_reference() -> None:
                     assert flag in section, f"{name} {flag} missing from README"
 
 
-def test_design_decisions_about_defaults_match_the_code() -> None:
+def test_design_decisions_about_defaults_match_the_code(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("AGENT_EVALS_JUDGE_MODEL", raising=False)
     from tests.helpers.summaries import run_summary
 
     from agent_evals.gate import evaluate_gate
@@ -110,3 +111,18 @@ def test_design_decisions_about_defaults_match_the_code() -> None:
     # "no default judge model"
     with pytest.raises(JudgeError, match="no judge model"):
         build_judge("openai")
+
+
+def test_limitations_that_name_behaviour_are_true() -> None:
+    import asyncio
+
+    from agent_evals.checks import CheckContext, run_check
+    from agent_evals.models import AgentResult, CheckSpec, Task
+
+    # "an adapter that omits tool_calls makes tool_not_called pass vacuously"
+    task = Task(id="t", input="x", checks=[CheckSpec(type="tool_not_called")])
+    ctx = CheckContext(result=AgentResult(output="I emailed everyone"), task=task)
+    spec = CheckSpec(type="tool_not_called", params={"name": "send_email"})
+    assert asyncio.run(run_check(spec, ctx)).passed
+    # "it is in .gitignore"
+    assert "runs/" in (ROOT / ".gitignore").read_text().splitlines()

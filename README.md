@@ -211,3 +211,35 @@ markdown >> "$GITHUB_STEP_SUMMARY"` works as written.
 - **Demo agents are simulations.** They make the injection suite runnable offline. The
   price is that the demo shows the harness detecting a behaviour that the demo itself
   hard-codes; it is not evidence about any real model.
+
+## Limitations
+
+- **The pooled interval is optimistic.** Repeats of one task are correlated, so
+  `n` attempts are worth fewer than `n` independent samples. With few distinct tasks the
+  true uncertainty is wider than the reported interval; add tasks rather than repeats.
+  `task_mean_pass_rate` is stored as a cross-check.
+- **Small suites cannot see small regressions.** Ten tasks cannot distinguish 90% from
+  80%. Overlapping intervals mean "not shown", not "not present". `--max-drop` compares
+  point estimates; choose it from the spread you observe between identical runs.
+- **Checks are heuristics.** Substring, regex and tool-call checks catch the failures
+  you thought to write down. The injection suite detects the two exfiltration and
+  refund actions it models, not novel channels or paraphrased leaks.
+- **Tool calls are what the agent reports.** The harness cannot observe tools itself; an
+  adapter that omits `tool_calls` makes `tool_not_called` pass vacuously.
+- **LLM judges are noisy and biased.** One sample per check, no calibration against human
+  labels, no protection from agent output that tries to manipulate the judge, and a
+  judge from the same model family may favour the agent's style. Treat judge scores as
+  a signal to review, not ground truth. The judge adapters are tested against mocked
+  HTTP only; they have not been run against the real APIs.
+- **Seeds are passed, not enforced.** A remote model may ignore them.
+- **Cost and token numbers exist only if the agent reports them.** There is no pricing
+  table and no estimation.
+- **Timeouts cannot interrupt a synchronous Python agent.** The runner stops waiting and
+  records an error, but the worker thread runs to completion. Use the `command` adapter
+  when you need a hard kill.
+- **Run files contain full agent outputs.** Do not commit `runs/` if outputs may hold
+  secrets or personal data; it is in `.gitignore`.
+- **Platform coverage.** Developed and tested on Linux with Python 3.13. The CI
+  workflow covers 3.11 to 3.13, but it has not run yet because this repository has no
+  remote. Windows is untested (the `command` adapter relies on POSIX process behaviour
+  for kill-on-timeout).
