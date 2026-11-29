@@ -32,3 +32,29 @@ def test_the_documented_error_message_shape_is_real() -> None:
         SuiteError, match=r"unknown check type 'json_vaild'. Did you mean 'json_valid'"
     ):
         parse_suite("name: x\ntasks:\n  - {id: a, input: hi, checks: [json_vaild]}\n")
+
+
+def test_every_registered_check_is_documented() -> None:
+    from agent_evals.checks import registered_checks
+
+    page = (DOCS / "checks.md").read_text()
+    undocumented = [name for name in registered_checks() if f"| `{name}` |" not in page]
+    assert undocumented == []
+
+
+def test_the_custom_check_example_runs() -> None:
+    import asyncio
+
+    from agent_evals.checks import CheckContext, run_check
+    from agent_evals.models import AgentResult, CheckSpec, Task
+
+    namespace: dict[str, object] = {}
+    code = re.findall(r"```python\n(.*?)```", (DOCS / "checks.md").read_text(), re.DOTALL)[0]
+    exec(code, namespace)  # the documented function, verbatim
+    result = AgentResult(output="Hi! There!")
+    task = Task(id="t", input="x", checks=[CheckSpec(type="python")])
+    assert namespace["polite"](result, task, max_exclamations=2) == (True, "2 exclamation marks")
+    assert namespace["polite"](result, task) == (False, "2 exclamation marks")
+    assert asyncio.run(
+        run_check(CheckSpec(type="contains", params={"value": "Hi"}), CheckContext(result, task))
+    ).passed
