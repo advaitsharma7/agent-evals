@@ -46,3 +46,21 @@ class AgentResult(BaseModel):
     latency_ms: float | None = None
     raw: Any = None
     error: str | None = None
+
+
+class AgentInput(BaseModel):
+    """What an agent adapter receives for one attempt."""
+
+    task_id: str
+    messages: list[Message]
+    context: dict[str, Any] = Field(default_factory=dict)
+    seed: int | None = None
+    attempt: int = 0
+
+    @property
+    def text(self) -> str:
+        """Content of the last user message (empty string if there is none)."""
+        for message in reversed(self.messages):
+            if message.role == "user":
+                return message.content
+        return ""

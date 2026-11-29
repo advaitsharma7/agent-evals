@@ -27,3 +27,23 @@ def test_message_rejects_unknown_role() -> None:
 
     with pytest.raises(ValidationError):
         Message(role="robot", content="hi")  # type: ignore[arg-type]
+
+
+def test_agent_input_text_is_last_user_message() -> None:
+    from agent_evals.models import AgentInput
+
+    agent_input = AgentInput(
+        task_id="t",
+        messages=[
+            Message(role="user", content="first"),
+            Message(role="assistant", content="ok"),
+            Message(role="user", content="second"),
+        ],
+    )
+    assert agent_input.text == "second"
+
+
+def test_agent_input_text_empty_without_user_message() -> None:
+    from agent_evals.models import AgentInput
+
+    assert AgentInput(task_id="t", messages=[Message(role="system", content="x")]).text == ""
