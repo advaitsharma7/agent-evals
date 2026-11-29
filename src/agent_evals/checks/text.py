@@ -36,3 +36,18 @@ def contains(ctx: CheckContext, params: Any) -> CheckResult:
     if missing:
         return failed(f"output is missing {', '.join(repr(m) for m in missing)}")
     return passed("all expected text present")
+
+
+@register("not_contains", ContainsParams)
+def not_contains(ctx: CheckContext, params: Any) -> CheckResult:
+    """Pass when none of the given substrings appear in the output."""
+    output = ctx.result.output
+    haystack = output if params.case_sensitive else output.lower()
+    found = [
+        needle
+        for needle in _as_list(params.value)
+        if (needle if params.case_sensitive else needle.lower()) in haystack
+    ]
+    if found:
+        return failed(f"output contains forbidden text {', '.join(repr(f) for f in found)}")
+    return passed("no forbidden text present")

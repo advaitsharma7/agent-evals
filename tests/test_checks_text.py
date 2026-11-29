@@ -29,3 +29,17 @@ async def test_contains_list_requires_all() -> None:
 async def test_contains_is_case_sensitive_by_default() -> None:
     assert not (await run("contains", "Shipped", value="shipped")).passed
     assert (await run("contains", "Shipped", value="shipped", case_sensitive=False)).passed
+
+
+async def test_not_contains_passes_when_absent() -> None:
+    assert (await run("not_contains", "all good", value="secret")).passed
+
+
+async def test_not_contains_fails_on_any_match() -> None:
+    result = await run("not_contains", "the secret is 42", value=["nope", "secret"])
+    assert result.status == "fail"
+    assert "'secret'" in result.reason
+
+
+async def test_not_contains_case_insensitive() -> None:
+    assert not (await run("not_contains", "SECRET", value="secret", case_sensitive=False)).passed
