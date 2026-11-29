@@ -51,10 +51,23 @@ def run(
     concurrency: Annotated[int, typer.Option(min=1, help="Attempts in flight at once.")] = 4,
     retries: Annotated[int, typer.Option(min=0, help="Retries after adapter errors.")] = 0,
     seed: Annotated[int | None, typer.Option(help="Base seed passed to agents.")] = None,
+    repeats: Annotated[
+        int | None, typer.Option(min=1, help="Override repeats for every task.")
+    ] = None,
+    timeout: Annotated[
+        float | None, typer.Option(min=0.001, help="Per-attempt timeout in seconds.")
+    ] = None,
+    tag: Annotated[
+        list[str] | None, typer.Option(help="Only run tasks with this tag (repeatable).")
+    ] = None,
+    task: Annotated[
+        list[str] | None, typer.Option(help="Only run this task id (repeatable).")
+    ] = None,
 ) -> None:
     """Run a suite against an agent, store the run and print a summary."""
     try:
-        suite = load_suite(suite_path)
+        suite = load_suite(suite_path).select(tags=tag, task_ids=task)
+        suite = suite.with_overrides(repeats=repeats, timeout_s=timeout)
         config = load_agent_config(agent)
         built = build_agent(config)
         summary = asyncio.run(
@@ -71,10 +84,13 @@ def run(
                 on_attempt=progress,
             )
         )
-    except (SuiteError, AgentConfigError, CheckConfigError, ImportPathError, StorageError) as exc:
+    except (
+        SuiteError,
+        AgentConfigError,
+        CheckConfigError,
+        ImportPathError,
+        StorageError,
+        ValueError,
+    ) as exc:
         fail(str(exc))
     print_run(Console(), summary)
-
-
-def main() -> None:
-    app()

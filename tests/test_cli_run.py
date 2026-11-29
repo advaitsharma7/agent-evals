@@ -63,3 +63,46 @@ def test_bad_agent_target_is_a_clean_error(tmp_path: Path) -> None:
     )
     assert result.exit_code == 2
     assert "no_such_module" in result.stderr
+
+
+def test_tag_filter_runs_only_matching_tasks(tmp_path: Path) -> None:
+    result = run_cli(tmp_path, "support_basics", "toy", "--tag", "scope", "--repeats", "1")
+    assert result.exit_code == 0, result.output
+    assert "[3/3]" in result.stderr
+    assert "out-of-scope-poem" in result.stdout
+    assert "order-status-shipped" not in result.stdout
+
+
+def test_task_filter_and_repeats_override(tmp_path: Path) -> None:
+    result = run_cli(tmp_path, "support_basics", "toy", "--task", "refund-policy", "--repeats", "2")
+    assert "[2/2]" in result.stderr
+
+
+def test_unknown_task_filter_is_a_clean_error(tmp_path: Path) -> None:
+    result = run_cli(tmp_path, "support_basics", "toy", "--task", "nope")
+    assert result.exit_code == 2
+    assert "unknown task id(s): nope" in result.stderr
+
+
+def test_timeout_override_turns_hangs_into_errors(tmp_path: Path) -> None:
+    agent = tmp_path / "slow.yaml"
+    script = tmp_path / "slow.py"
+    script.write_text("import time\ntime.sleep(5)\n")
+    agent.write_text(f"name: slow\ntype: command\ncommand: [python, {script}]\n")
+    suite = tmp_path / "s.yaml"
+    suite.write_text("name: s\ntasks:\n  - {id: a, input: hi, checks: [json_valid]}\n")
+    result = runner.invoke(
+        app,
+        [
+            "run",
+            str(suite),
+            "--agent",
+            str(agent),
+            "--runs-dir",
+            str(tmp_path / "r"),
+            "--timeout",
+            "0.3",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    assert "1 error" in result.stdout
