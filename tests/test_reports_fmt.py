@@ -20,7 +20,7 @@ def test_percentages() -> None:
 
 
 def test_durations_and_money() -> None:
-    assert ms(1234.5) == "1,234 ms" or ms(1234.5) == "1,235 ms"
+    assert ms(1234.4) == "1,234 ms"
     assert signed_ms(-20) == "-20 ms"
     assert signed_ms(None) == "n/a"
     assert usd(0.0123) == "$0.0123"
