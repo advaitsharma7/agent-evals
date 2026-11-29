@@ -243,3 +243,36 @@ markdown >> "$GITHUB_STEP_SUMMARY"` works as written.
   workflow covers 3.11 to 3.13, but it has not run yet because this repository has no
   remote. Windows is untested (the `command` adapter relies on POSIX process behaviour
   for kill-on-timeout).
+
+## Roadmap
+
+1. **Cluster-aware intervals.** Resample by task (a cluster bootstrap) so the suite
+   interval reflects that repeats are correlated, and show it next to the Wilson one.
+2. **Paired comparison.** Run base and head on the same tasks with the same seeds and
+   test the per-task flips (for example a McNemar test), which is more powerful than
+   comparing two pooled intervals.
+3. **Observed tool calls.** Read tool calls from OpenTelemetry or provider logs instead
+   of trusting the agent's own report.
+4. **Judge calibration.** Sample the judge several times, record its variance, and report
+   agreement against a small set of human-labelled attempts.
+5. **Baseline management.** `agent-evals baseline update` to refresh a committed baseline
+   from a run, with the diff shown for review.
+
+## Development
+
+```bash
+pip install -e '.[dev]'
+ruff check . && ruff format --check .
+mypy --strict src
+pytest
+```
+
+The tests run offline; HTTP adapters and judges are tested against `respx` mocks and
+the CLI through Typer's `CliRunner`, including a run, compare, gate and report pass over
+the shipped suites. The statistics have property-based tests (`hypothesis`). The docs
+and this README are tested too: the numbers in the quickstart, the check list, the CLI
+options and the examples in `docs/` are asserted against the code.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

@@ -126,3 +126,15 @@ def test_limitations_that_name_behaviour_are_true() -> None:
     assert asyncio.run(run_check(spec, ctx)).passed
     # "it is in .gitignore"
     assert "runs/" in (ROOT / ".gitignore").read_text().splitlines()
+
+
+def test_roadmap_has_between_three_and_five_items() -> None:
+    roadmap = README.split("## Roadmap")[1].split("\n## ")[0]
+    assert 3 <= len(re.findall(r"^\d\. ", roadmap, re.MULTILINE)) <= 5
+
+
+def test_development_commands_match_the_ci_workflow() -> None:
+    ci = (ROOT / ".github/workflows/ci.yml").read_text()
+    for command in ("ruff check .", "ruff format --check .", "mypy --strict src"):
+        assert command in README
+        assert command in ci
