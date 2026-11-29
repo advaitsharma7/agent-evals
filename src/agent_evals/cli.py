@@ -8,6 +8,7 @@ from typing import Annotated, NoReturn
 
 import typer
 from rich.console import Console
+from rich.table import Table
 
 from agent_evals.agents.config import AgentConfigError, build_agent, load_agent_config
 from agent_evals.checks.base import CheckConfigError
@@ -16,6 +17,7 @@ from agent_evals.importing import ImportPathError
 from agent_evals.judges.base import JudgeError
 from agent_evals.judges.factory import PROVIDERS, build_judge
 from agent_evals.loader import SuiteError, load_suite
+from agent_evals.reports.fmt import interval, pct
 from agent_evals.reports.terminal import print_run
 from agent_evals.results import AttemptRecord
 from agent_evals.storage import RunStore, StorageError
@@ -34,6 +36,18 @@ RunsDir = Annotated[Path, typer.Option("--runs-dir", help="Directory holding sto
 @app.callback()
 def root() -> None:
     """Regression testing for LLM agents."""
+
+
+USER_ERRORS = (
+    SuiteError,
+    AgentConfigError,
+    CheckConfigError,
+    ImportPathError,
+    StorageError,
+    JudgeError,
+    TracingUnavailableError,
+    ValueError,
+)
 
 
 def fail(message: str) -> NoReturn:
@@ -100,15 +114,34 @@ def run(
                 tracer=console_tracer() if trace else get_tracer(),
             )
         )
-    except (
-        SuiteError,
-        AgentConfigError,
-        CheckConfigError,
-        ImportPathError,
-        StorageError,
-        JudgeError,
-        TracingUnavailableError,
-        ValueError,
-    ) as exc:
+    except USER_ERRORS as exc:
         fail(str(exc))
     print_run(Console(), summary)
+
+
+@app.command("list")
+def list_runs(
+    runs_dir: RunsDir = Path("runs"),
+    suite: Annotated[str | None, typer.Option(help="Only runs of this suite.")] = None,
+    agent: Annotated[str | None, typer.Option(help="Only runs of this agent.")] = None,
+    limit: Annotated[int, typer.Option(min=1, help="Most recent runs to show.")] = 20,
+) -> None:
+    """List stored runs, newest first."""
+    rows = RunStore(runs_dir).list_runs(suite=suite, agent=agent, limit=limit)
+    if not rows:
+        typer.echo("no runs found")
+        return
+    table = Table(show_header=True, header_style="bold")
+    for column in ("run id", "suite", "agent", "pass rate", "95% interval", "errors", "commit"):
+        table.add_column(column)
+    for row in rows:
+        table.add_row(
+            row.run_id,
+            row.suite_name,
+            row.agent_name,
+            pct(row.pass_rate),
+            interval(row.ci_low, row.ci_high),
+            str(row.errors),
+            (row.git_commit or "")[:8],
+        )
+    Console().print(table)
