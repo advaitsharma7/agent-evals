@@ -13,6 +13,8 @@ from agent_evals.agents.config import AgentConfigError, build_agent, load_agent_
 from agent_evals.checks.base import CheckConfigError
 from agent_evals.execute import execute_run
 from agent_evals.importing import ImportPathError
+from agent_evals.judges.base import JudgeError
+from agent_evals.judges.factory import PROVIDERS, build_judge
 from agent_evals.loader import SuiteError, load_suite
 from agent_evals.reports.terminal import print_run
 from agent_evals.results import AttemptRecord
@@ -63,11 +65,18 @@ def run(
     task: Annotated[
         list[str] | None, typer.Option(help="Only run this task id (repeatable).")
     ] = None,
+    judge: Annotated[
+        str | None, typer.Option(help=f"Judge for llm_judge checks: {', '.join(PROVIDERS)}.")
+    ] = None,
+    judge_model: Annotated[
+        str | None, typer.Option(help="Judge model name (or set AGENT_EVALS_JUDGE_MODEL).")
+    ] = None,
 ) -> None:
     """Run a suite against an agent, store the run and print a summary."""
     try:
         suite = load_suite(suite_path).select(tags=tag, task_ids=task)
         suite = suite.with_overrides(repeats=repeats, timeout_s=timeout)
+        built_judge = build_judge(judge, judge_model) if judge else None
         config = load_agent_config(agent)
         built = build_agent(config)
         summary = asyncio.run(
@@ -77,6 +86,8 @@ def run(
                 agent_name=config.name,
                 agent_config=config.model_dump(mode="json"),
                 store=RunStore(runs_dir),
+                judge=built_judge,
+                judge_name=f"{judge}:{judge_model}" if judge_model else judge,
                 repo_path=config.repo_path,
                 concurrency=concurrency,
                 retries=retries,
@@ -90,6 +101,7 @@ def run(
         CheckConfigError,
         ImportPathError,
         StorageError,
+        JudgeError,
         ValueError,
     ) as exc:
         fail(str(exc))
