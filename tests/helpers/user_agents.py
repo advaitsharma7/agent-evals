@@ -1,5 +1,7 @@
 """Agents used by adapter and runner tests."""
 
+import time
+
 from agent_evals.models import AgentInput, AgentResult, ToolCall
 
 
@@ -13,3 +15,8 @@ async def async_echo(task_input: AgentInput) -> AgentResult:
 
 def crash(task_input: AgentInput) -> str:
     raise ValueError("agent blew up")
+
+
+def slow_sync(task_input: AgentInput) -> str:
+    time.sleep(0.2)
+    return "done"
