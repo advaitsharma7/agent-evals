@@ -1,3 +1,7 @@
+import asyncio
+
+import pytest
+
 from agent_evals.loader import parse_suite
 from agent_evals.models import AgentInput, AgentResult, ToolCall
 from agent_evals.runner import run_suite
@@ -63,3 +67,45 @@ async def test_adapter_error_skips_checks_and_is_error() -> None:
     records = await run_suite(parse_suite(SUITE), Broken())
     assert {r.status for r in records} == {"error"}
     assert all(r.checks == [] for r in records)
+
+
+class SlowAgent:
+    """Tracks concurrent calls; earlier tasks take longer, so completion order differs."""
+
+    def __init__(self) -> None:
+        self.active = 0
+        self.peak = 0
+
+    async def run(self, task_input: AgentInput) -> AgentResult:
+        self.active += 1
+        self.peak = max(self.peak, self.active)
+        await asyncio.sleep(0.05 if task_input.task_id == "t0" else 0.01)
+        self.active -= 1
+        return AgentResult(output="ok")
+
+
+def many_tasks(n: int) -> str:
+    tasks = "\n".join(f"  - {{id: t{i}, input: x, checks: [{{contains: ok}}]}}" for i in range(n))
+    return f"name: many\ntasks:\n{tasks}\n"
+
+
+async def test_concurrency_limit_is_respected() -> None:
+    agent = SlowAgent()
+    await run_suite(parse_suite(many_tasks(8)), agent, concurrency=3)
+    assert agent.peak == 3
+
+
+async def test_concurrency_one_is_serial() -> None:
+    agent = SlowAgent()
+    await run_suite(parse_suite(many_tasks(4)), agent, concurrency=1)
+    assert agent.peak == 1
+
+
+async def test_output_order_is_deterministic_despite_completion_order() -> None:
+    records = await run_suite(parse_suite(many_tasks(5)), SlowAgent(), concurrency=5)
+    assert [r.task_id for r in records] == ["t0", "t1", "t2", "t3", "t4"]
+
+
+async def test_invalid_concurrency_rejected() -> None:
+    with pytest.raises(ValueError, match="concurrency"):
+        await run_suite(parse_suite(many_tasks(1)), SlowAgent(), concurrency=0)

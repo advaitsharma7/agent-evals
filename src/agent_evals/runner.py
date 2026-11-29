@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+
 from agent_evals.agents.base import Agent
 from agent_evals.checks.base import CheckContext, CheckResult, run_check
 from agent_evals.judges.base import Judge
@@ -31,10 +33,23 @@ async def run_attempt(task: Task, repeat: int, agent: Agent, judge: Judge | None
     )
 
 
-async def run_suite(suite: Suite, agent: Agent, judge: Judge | None = None) -> list[AttemptRecord]:
-    """Run every task ``repeats`` times, in suite order, and return the scored attempts."""
-    records: list[AttemptRecord] = []
-    for task in suite.tasks:
-        for repeat in range(suite.repeats_for(task)):
-            records.append(await run_attempt(task, repeat, agent, judge))
-    return records
+async def run_suite(
+    suite: Suite, agent: Agent, judge: Judge | None = None, concurrency: int = 4
+) -> list[AttemptRecord]:
+    """Run every task ``repeats`` times and return the scored attempts.
+
+    At most ``concurrency`` attempts are in flight at once. The returned list is in
+    suite order (task order, then repeat) regardless of completion order.
+    """
+    if concurrency < 1:
+        raise ValueError("concurrency must be at least 1")
+    semaphore = asyncio.Semaphore(concurrency)
+
+    async def limited(task: Task, repeat: int) -> AttemptRecord:
+        async with semaphore:
+            return await run_attempt(task, repeat, agent, judge)
+
+    jobs = [
+        limited(task, repeat) for task in suite.tasks for repeat in range(suite.repeats_for(task))
+    ]
+    return list(await asyncio.gather(*jobs))
