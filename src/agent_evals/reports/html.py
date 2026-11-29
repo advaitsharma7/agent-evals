@@ -5,6 +5,7 @@ from __future__ import annotations
 from html import escape
 
 from agent_evals.reports.fmt import interval, ms, pct, usd
+from agent_evals.reports.run_md import group_by_task
 from agent_evals.results import AttemptRecord
 from agent_evals.storage import RunSummary
 
@@ -58,9 +59,74 @@ def _tag_section(summary: RunSummary) -> str:
     )
 
 
+def _attempt_block(attempt: AttemptRecord) -> str:
+    result = attempt.result
+    parts = [
+        f'<p><b class="{attempt.status}">attempt {attempt.repeat + 1}: {attempt.status}</b>'
+        f" ({escape(ms(result.latency_ms))})</p>"
+    ]
+    if result.error:
+        parts.append(f'<p class="error">agent error: {escape(result.error)}</p>')
+    if result.output:
+        parts.append(f"<pre>{escape(result.output)}</pre>")
+    if result.tool_calls:
+        calls = ", ".join(
+            f"<code>{escape(c.name)}({escape(str(c.arguments))})</code>" for c in result.tool_calls
+        )
+        parts.append(f"<p>tool calls: {calls}</p>")
+    if attempt.checks:
+        rows = "".join(
+            f'<tr><td>{escape(c.check)}</td><td class="{c.status}">{c.status}</td>'
+            f"<td>{escape(c.reason)}</td></tr>"
+            for c in attempt.checks
+        )
+        parts.append(f"<table><tr><th>Check</th><th>Status</th><th>Reason</th></tr>{rows}</table>")
+    return "\n".join(parts)
+
+
+def _task_details(task_id: str, label: str, attempts: list[AttemptRecord], opened: bool) -> str:
+    body = "\n".join(_attempt_block(a) for a in attempts)
+    flag = " open" if opened else ""
+    return (
+        f"<details{flag}><summary><code>{escape(task_id)}</code> {escape(label)}</summary>"
+        f"{body}</details>"
+    )
+
+
+def _failures_section(summary: RunSummary, attempts: list[AttemptRecord]) -> str:
+    grouped = group_by_task(attempts)
+    problems = [t for t in summary.stats.tasks if t.fails or t.errors]
+    if not problems:
+        return "<h2>Failures</h2><p>None.</p>"
+    items = [
+        _task_details(
+            t.id, f"{t.passes}/{t.scored} passed, {t.errors} error", grouped.get(t.id, []), True
+        )
+        for t in problems
+    ]
+    return "<h2>Failures</h2>\n" + "\n".join(items)
+
+
+def _tasks_section(summary: RunSummary, attempts: list[AttemptRecord]) -> str:
+    grouped = group_by_task(attempts)
+    items = [
+        _task_details(
+            t.id, f"{pct(t.pass_rate)} ({t.attempts} attempts)", grouped.get(t.id, []), False
+        )
+        for t in summary.stats.tasks
+    ]
+    return "<h2>All tasks</h2>\n" + "\n".join(items)
+
+
 def run_html(summary: RunSummary, attempts: list[AttemptRecord]) -> str:
     title = f"{summary.suite_name} with {summary.agent_name}"
-    body = "\n".join(part for part in (_summary_section(summary), _tag_section(summary)) if part)
+    sections = (
+        _summary_section(summary),
+        _tag_section(summary),
+        _failures_section(summary, attempts),
+        _tasks_section(summary, attempts),
+    )
+    body = "\n".join(part for part in sections if part)
     return (
         '<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8">'
         f"<title>agent-evals: {escape(title)}</title><style>{_CSS}</style></head>\n"
