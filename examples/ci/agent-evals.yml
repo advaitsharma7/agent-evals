@@ -1,0 +1,53 @@
+# Example workflow: run an eval suite on every pull request, post the comparison with
+# the committed baseline as the job summary, and fail the check on a regression.
+#
+# Copy to .github/workflows/agent-evals.yml in the repository that contains your agent
+# and adjust the three paths below.
+#
+# To create or refresh the baseline from a run you are happy with:
+#   agent-evals run evals/suite.yaml --agent evals/agent.yaml
+#   cp runs/<run id>/summary.json evals/baseline.json
+name: agent-evals
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  SUITE: evals/suite.yaml
+  AGENT: evals/agent.yaml
+  BASELINE: evals/baseline.json
+
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install agent-evals
+      # Add whatever your agent itself needs, e.g. pip install -e .
+
+      - name: Run the suite
+        run: agent-evals run "$SUITE" --agent "$AGENT" --retries 2 --seed 1
+        env:
+          # Secrets your agent or llm_judge checks need; never commit these.
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+
+      - name: Post the comparison as the job summary
+        if: always()
+        run: agent-evals compare "$BASELINE" latest --format markdown >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Gate on regressions
+        run: agent-evals gate --baseline "$BASELINE" --max-drop 0.05 --fail-on-regressed-task
+
+      - name: Keep the run for inspection
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-evals-run
+          path: runs/
