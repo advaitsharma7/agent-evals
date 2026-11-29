@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 
 from agent_evals.compare import Comparison
@@ -117,7 +118,7 @@ def print_failures(console: Console, attempts: list[AttemptRecord], limit: int =
     for attempt in problems[:limit]:
         label = f"{attempt.task_id}#{attempt.repeat + 1}"
         if attempt.result.error:
-            console.print(f"  [yellow]{label}[/yellow] agent error: {attempt.result.error}")
+            console.print(f"  [yellow]{label}[/yellow] agent error: {escape(attempt.result.error)}")
         for check in attempt.checks:
             if not check.passed:
                 console.print(

@@ -18,9 +18,9 @@ from agent_evals.judges.base import JudgeError
 from agent_evals.judges.factory import PROVIDERS, build_judge
 from agent_evals.loader import SuiteError, load_suite
 from agent_evals.reports.fmt import interval, pct
-from agent_evals.reports.terminal import print_run
+from agent_evals.reports.terminal import print_failures, print_run
 from agent_evals.results import AttemptRecord
-from agent_evals.storage import RunStore, StorageError
+from agent_evals.storage import RunStore, StorageError, read_summary
 from agent_evals.tracing import TracingUnavailableError, console_tracer, get_tracer
 
 app = typer.Typer(
@@ -145,3 +145,22 @@ def list_runs(
             (row.git_commit or "")[:8],
         )
     Console().print(table)
+
+
+@app.command()
+def show(
+    run_ref: Annotated[str, typer.Argument(metavar="RUN", help="Run id, prefix, latest or path.")],
+    runs_dir: RunsDir = Path("runs"),
+    failures: Annotated[int, typer.Option(min=0, help="Failing attempts to explain.")] = 10,
+) -> None:
+    """Show one stored run: summary, per-task results and why attempts failed."""
+    store = RunStore(runs_dir)
+    try:
+        directory = store.resolve(run_ref)
+        summary = read_summary(directory / "summary.json")
+        attempts = store.load_attempts(directory.name) if failures else []
+    except USER_ERRORS as exc:
+        fail(str(exc))
+    console = Console()
+    print_run(console, summary)
+    print_failures(console, attempts, limit=failures)
