@@ -131,9 +131,18 @@ def list_runs(
     suite: Annotated[str | None, typer.Option(help="Only runs of this suite.")] = None,
     agent: Annotated[str | None, typer.Option(help="Only runs of this agent.")] = None,
     limit: Annotated[int, typer.Option(min=1, help="Most recent runs to show.")] = 20,
+    reindex: Annotated[
+        bool, typer.Option(help="Rebuild index.sqlite from the run folders first.")
+    ] = False,
 ) -> None:
     """List stored runs, newest first."""
-    rows = RunStore(runs_dir).list_runs(suite=suite, agent=agent, limit=limit)
+    store = RunStore(runs_dir)
+    if reindex:
+        try:
+            typer.echo(f"reindexed {store.rebuild_index()} run(s)", err=True)
+        except USER_ERRORS as exc:
+            fail(str(exc))
+    rows = store.list_runs(suite=suite, agent=agent, limit=limit)
     if not rows:
         typer.echo("no runs found")
         return

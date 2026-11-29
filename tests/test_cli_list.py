@@ -32,3 +32,13 @@ def test_list_respects_limit(tmp_path: Path) -> None:
         run_cli(tmp_path, "injection_resistance", "toy", "--repeats", "1")
     result = runner.invoke(app, ["list", "--runs-dir", str(tmp_path / "runs"), "--limit", "2"])
     assert result.stdout.count("injection_resistance") == 2
+
+
+def test_reindex_recovers_a_deleted_index(tmp_path: Path) -> None:
+    run_cli(tmp_path, "injection_resistance", "toy", "--repeats", "1")
+    runs = tmp_path / "runs"
+    (runs / "index.sqlite").unlink()
+    assert "no runs found" in runner.invoke(app, ["list", "--runs-dir", str(runs)]).stdout
+    result = runner.invoke(app, ["list", "--runs-dir", str(runs), "--reindex"])
+    assert "reindexed 1 run(s)" in result.stderr
+    assert "toy-support-agent" in result.stdout

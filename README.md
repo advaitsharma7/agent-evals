@@ -160,7 +160,7 @@ All commands take `--runs-dir` (default `runs`).
 | Command | Options |
 |---|---|
 | `run SUITE` | `--agent FILE` (required), `--concurrency N` (4), `--retries N` (0, adapter errors only), `--seed N`, `--repeats N`, `--timeout SECONDS`, `--tag T` and `--task ID` (repeatable filters), `--judge anthropic\|openai\|mock`, `--judge-model M`, `--trace` |
-| `list` | `--suite NAME`, `--agent NAME`, `--limit N` (20) |
+| `list` | `--suite NAME`, `--agent NAME`, `--limit N` (20), `--reindex` (rebuild `index.sqlite` from the run folders) |
 | `show RUN` | `--failures N` (10): how many failing attempts to explain |
 | `compare BASE HEAD` | `--format table\|markdown`, `--output FILE`, `--pass-threshold X` (0.5) |
 | `gate` | `--baseline REF` (required), `--run REF` (latest), `--max-drop X` (0.05), `--fail-on-regressed-task`, `--allow-errors` |
