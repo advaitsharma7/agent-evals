@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import string
 from typing import Any, Literal
 
 from pydantic import field_validator
@@ -56,6 +57,7 @@ def not_contains(ctx: CheckContext, params: Any) -> CheckResult:
     return passed("no forbidden text present")
 
 
+_PUNCTUATION = str.maketrans("", "", string.punctuation)
 _FLAGS = {"i": re.IGNORECASE, "m": re.MULTILINE, "s": re.DOTALL}
 
 
@@ -82,3 +84,34 @@ def regex(ctx: CheckContext, params: Any) -> CheckResult:
     if re.search(params.pattern, ctx.result.output, flags):
         return passed(f"matched /{params.pattern}/")
     return failed(f"output does not match /{params.pattern}/")
+
+
+Normalizer = Literal["strip", "lower", "collapse_whitespace", "strip_punctuation"]
+
+
+class EqualsParams(StrictParams):
+    value: str
+    normalize: list[Normalizer] = ["strip"]
+
+
+def _normalize(text: str, steps: list[Normalizer]) -> str:
+    for step in steps:
+        if step == "strip":
+            text = text.strip()
+        elif step == "lower":
+            text = text.lower()
+        elif step == "collapse_whitespace":
+            text = " ".join(text.split())
+        else:
+            text = text.translate(_PUNCTUATION)
+    return text
+
+
+@register("equals", EqualsParams)
+def equals(ctx: CheckContext, params: Any) -> CheckResult:
+    """Pass when the output equals the expected text after the chosen normalization."""
+    actual = _normalize(ctx.result.output, params.normalize)
+    expected = _normalize(params.value, params.normalize)
+    if actual == expected:
+        return passed("output equals expected text")
+    return failed(f"expected {expected!r} but got {actual!r}")

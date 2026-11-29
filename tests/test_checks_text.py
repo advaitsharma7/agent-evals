@@ -66,3 +66,28 @@ async def test_regex_invalid_pattern_is_error_not_fail() -> None:
     result = await run("regex", "x", pattern="(unclosed")
     assert result.status == "error"
     assert "invalid regular expression" in result.reason
+
+
+async def test_equals_strips_whitespace_by_default() -> None:
+    assert (await run("equals", "  42\n", value="42")).passed
+
+
+async def test_equals_is_exact_otherwise() -> None:
+    result = await run("equals", "Forty two", value="forty two")
+    assert result.status == "fail"
+    assert "'forty two'" in result.reason
+
+
+async def test_equals_normalization_options() -> None:
+    assert (
+        await run(
+            "equals",
+            "Hello,   World!",
+            value="hello world",
+            normalize=["lower", "collapse_whitespace", "strip_punctuation"],
+        )
+    ).passed
+
+
+async def test_equals_empty_normalize_list_means_raw_comparison() -> None:
+    assert not (await run("equals", " x", value="x", normalize=[])).passed
