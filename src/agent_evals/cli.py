@@ -14,6 +14,7 @@ from agent_evals.agents.config import AgentConfigError, build_agent, load_agent_
 from agent_evals.checks.base import CheckConfigError
 from agent_evals.compare import compare_runs
 from agent_evals.execute import execute_run
+from agent_evals.gate import evaluate_gate
 from agent_evals.importing import ImportPathError
 from agent_evals.judges.base import JudgeError
 from agent_evals.judges.factory import PROVIDERS, build_judge
@@ -194,5 +195,51 @@ def compare(
         else:
             output.write_text(text, encoding="utf-8")
         return
-    console = Console(file=output.open("w", encoding="utf-8")) if output else Console()
-    print_comparison(console, comparison)
+    if output is None:
+        print_comparison(Console(), comparison)
+        return
+    with output.open("w", encoding="utf-8") as handle:
+        print_comparison(Console(file=handle, width=120), comparison)
+
+
+@app.command()
+def gate(
+    baseline: Annotated[
+        str, typer.Option(help="Baseline run: id, prefix, latest~N, run dir or summary.json.")
+    ],
+    run_ref: Annotated[str, typer.Option("--run", help="Run to check.")] = "latest",
+    runs_dir: RunsDir = Path("runs"),
+    max_drop: Annotated[
+        float, typer.Option(min=0, max=1, help="Largest allowed fall in pass rate (0-1).")
+    ] = 0.05,
+    fail_on_regressed_task: Annotated[
+        bool, typer.Option(help="Also fail if any task flips from passing to failing.")
+    ] = False,
+    allow_errors: Annotated[
+        bool, typer.Option(help="Do not fail on attempts that ended in error.")
+    ] = False,
+) -> None:
+    """Exit non-zero when a run is worse than the baseline (for CI)."""
+    store = RunStore(runs_dir)
+    try:
+        result = evaluate_gate(
+            store.load(baseline),
+            store.load(run_ref),
+            max_drop=max_drop,
+            fail_on_regressed_task=fail_on_regressed_task,
+            allow_errors=allow_errors,
+        )
+    except USER_ERRORS as exc:
+        fail(str(exc))
+    comparison = result.comparison
+    assert comparison is not None
+    typer.echo(
+        f"baseline {comparison.base_id}: {pct(comparison.base_rate)}  "
+        f"run {comparison.head_id}: {pct(comparison.head_rate)}"
+    )
+    if result.passed:
+        typer.echo("gate: PASS")
+        return
+    for reason in result.reasons:
+        typer.echo(f"gate: FAIL - {reason}")
+    raise typer.Exit(code=1)
