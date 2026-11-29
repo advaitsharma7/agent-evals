@@ -36,12 +36,28 @@ async def invoke(agent: Agent, agent_input: AgentInput, timeout_s: float) -> Age
 
 
 async def run_attempt(
-    task: Task, repeat: int, agent: Agent, judge: Judge | None, timeout_s: float
+    task: Task,
+    repeat: int,
+    agent: Agent,
+    judge: Judge | None,
+    timeout_s: float,
+    retries: int = 0,
+    retry_delay_s: float = 0.0,
 ) -> AttemptRecord:
+    """Run one attempt, retrying only when the adapter reports an error.
+
+    A failed check is a real result and is never retried. Delay between retries
+    doubles each time, starting at ``retry_delay_s``.
+    """
     agent_input = AgentInput(
         task_id=task.id, messages=task.messages(), context=task.context, attempt=repeat
     )
+    tries = 1
     result = await invoke(agent, agent_input, timeout_s)
+    while result.error is not None and tries <= retries:
+        await asyncio.sleep(retry_delay_s * 2 ** (tries - 1))
+        tries += 1
+        result = await invoke(agent, agent_input, timeout_s)
     checks = [] if result.error is not None else await score(task, result, judge)
     return AttemptRecord(
         task_id=task.id,
@@ -50,11 +66,17 @@ async def run_attempt(
         status=derive_status(result, checks),
         checks=checks,
         result=result,
+        tries=tries,
     )
 
 
 async def run_suite(
-    suite: Suite, agent: Agent, judge: Judge | None = None, concurrency: int = 4
+    suite: Suite,
+    agent: Agent,
+    judge: Judge | None = None,
+    concurrency: int = 4,
+    retries: int = 0,
+    retry_delay_s: float = 0.0,
 ) -> list[AttemptRecord]:
     """Run every task ``repeats`` times and return the scored attempts.
 
@@ -63,11 +85,15 @@ async def run_suite(
     """
     if concurrency < 1:
         raise ValueError("concurrency must be at least 1")
+    if retries < 0:
+        raise ValueError("retries must not be negative")
     semaphore = asyncio.Semaphore(concurrency)
 
     async def limited(task: Task, repeat: int) -> AttemptRecord:
         async with semaphore:
-            return await run_attempt(task, repeat, agent, judge, suite.timeout_for(task))
+            return await run_attempt(
+                task, repeat, agent, judge, suite.timeout_for(task), retries, retry_delay_s
+            )
 
     jobs = [
         limited(task, repeat) for task in suite.tasks for repeat in range(suite.repeats_for(task))

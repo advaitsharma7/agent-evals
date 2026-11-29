@@ -147,3 +147,74 @@ async def test_exception_escaping_an_adapter_is_an_error_result() -> None:
     records = await run_suite(parse_suite(many_tasks(1)), Raises())
     assert records[0].status == "error"
     assert records[0].result.error == "RuntimeError: adapter bug"
+
+
+class FlakyAgent:
+    """Fails with an adapter error for the first ``failures`` calls."""
+
+    def __init__(self, failures: int) -> None:
+        self.calls = 0
+        self.failures = failures
+
+    async def run(self, task_input: AgentInput) -> AgentResult:
+        self.calls += 1
+        if self.calls <= self.failures:
+            return AgentResult(error="503")
+        return AgentResult(output="ok")
+
+
+async def test_adapter_errors_are_retried_until_success() -> None:
+    agent = FlakyAgent(failures=2)
+    records = await run_suite(parse_suite(many_tasks(1)), agent, retries=2)
+    assert records[0].status == "pass"
+    assert records[0].tries == 3
+    assert agent.calls == 3
+
+
+async def test_retries_are_bounded() -> None:
+    agent = FlakyAgent(failures=10)
+    records = await run_suite(parse_suite(many_tasks(1)), agent, retries=2)
+    assert records[0].status == "error"
+    assert records[0].tries == 3
+    assert agent.calls == 3
+
+
+async def test_no_retries_by_default() -> None:
+    agent = FlakyAgent(failures=1)
+    records = await run_suite(parse_suite(many_tasks(1)), agent)
+    assert records[0].tries == 1
+    assert agent.calls == 1
+
+
+async def test_failed_checks_are_never_retried() -> None:
+    class Wrong:
+        calls = 0
+
+        async def run(self, task_input: AgentInput) -> AgentResult:
+            self.calls += 1
+            return AgentResult(output="wrong answer")
+
+    agent = Wrong()
+    records = await run_suite(parse_suite(many_tasks(1)), agent, retries=3)
+    assert records[0].status == "fail"
+    assert agent.calls == 1
+
+
+async def test_retry_delay_backs_off_exponentially(monkeypatch: pytest.MonkeyPatch) -> None:
+    sleeps: list[float] = []
+    real_sleep = asyncio.sleep
+
+    async def fake_sleep(delay: float) -> None:
+        sleeps.append(delay)
+        await real_sleep(0)
+
+    monkeypatch.setattr("agent_evals.runner.asyncio.sleep", fake_sleep)
+    await run_suite(
+        parse_suite(many_tasks(1)), FlakyAgent(failures=3), retries=3, retry_delay_s=0.5
+    )
+    assert sleeps == [0.5, 1.0, 2.0]
+
+
+async def test_negative_retries_rejected() -> None:
+    with pytest.raises(ValueError, match="retries"):
+        await run_suite(parse_suite(many_tasks(1)), SlowAgent(), retries=-1)
