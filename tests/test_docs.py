@@ -1,0 +1,34 @@
+"""Docs stay honest: examples in docs/ must parse with the real loader."""
+
+import re
+from pathlib import Path
+
+import pytest
+import yaml
+
+from agent_evals.loader import SuiteError, parse_suite
+
+DOCS = Path(__file__).resolve().parent.parent / "docs"
+
+
+def yaml_blocks(page: str) -> list[str]:
+    return re.findall(r"```yaml\n(.*?)```", (DOCS / page).read_text(), re.DOTALL)
+
+
+def test_the_suite_example_in_suites_md_loads() -> None:
+    suite = parse_suite(yaml_blocks("suites.md")[0])
+    assert suite.name == "support_basics"
+    assert suite.tasks[0].timeout_s == 20
+
+
+def test_every_check_syntax_in_suites_md_is_valid() -> None:
+    checks = yaml.safe_load(yaml_blocks("suites.md")[1])["checks"]
+    document = {"name": "x", "tasks": [{"id": "a", "input": "hi", "checks": checks}]}
+    assert len(parse_suite(yaml.safe_dump(document)).tasks[0].checks) == 4
+
+
+def test_the_documented_error_message_shape_is_real() -> None:
+    with pytest.raises(
+        SuiteError, match=r"unknown check type 'json_vaild'. Did you mean 'json_valid'"
+    ):
+        parse_suite("name: x\ntasks:\n  - {id: a, input: hi, checks: [json_vaild]}\n")
