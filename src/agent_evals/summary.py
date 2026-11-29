@@ -59,6 +59,47 @@ def summarize_tasks(attempts: list[AttemptRecord]) -> list[TaskSummary]:
     return [summarize_task(task_id, group) for task_id, group in grouped.items()]
 
 
+class TagSummary(BaseModel):
+    """Pooled results for all tasks carrying one tag."""
+
+    tag: str
+    tasks: int
+    passes: int
+    fails: int
+    errors: int
+    pass_rate: float | None
+    ci_low: float
+    ci_high: float
+
+
+def summarize_tags(tasks: list[TaskSummary]) -> list[TagSummary]:
+    """Per-tag breakdown, sorted by tag name. A task counts toward each of its tags."""
+    by_tag: dict[str, list[TaskSummary]] = defaultdict(list)
+    for task in tasks:
+        for tag in task.tags:
+            by_tag[tag].append(task)
+    summaries = []
+    for tag in sorted(by_tag):
+        group = by_tag[tag]
+        passes = sum(t.passes for t in group)
+        fails = sum(t.fails for t in group)
+        scored = passes + fails
+        low, high = wilson_interval(passes, scored)
+        summaries.append(
+            TagSummary(
+                tag=tag,
+                tasks=len(group),
+                passes=passes,
+                fails=fails,
+                errors=sum(t.errors for t in group),
+                pass_rate=passes / scored if scored else None,
+                ci_low=low,
+                ci_high=high,
+            )
+        )
+    return summaries
+
+
 class Stats(BaseModel):
     """Suite-level statistics for one run.
 
@@ -86,6 +127,7 @@ class Stats(BaseModel):
     total_output_tokens: int = 0
     total_cost_usd: float | None = None
     tasks: list[TaskSummary] = Field(default_factory=list)
+    tags: list[TagSummary] = Field(default_factory=list)
 
     @property
     def scored(self) -> int:
@@ -119,4 +161,5 @@ def summarize(attempts: list[AttemptRecord]) -> Stats:
         total_output_tokens=sum(u.output_tokens or 0 for u in usages),
         total_cost_usd=sum(costs) if costs else None,
         tasks=tasks,
+        tags=summarize_tags(tasks),
     )
