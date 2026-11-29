@@ -106,3 +106,19 @@ def test_timeout_override_turns_hangs_into_errors(tmp_path: Path) -> None:
     )
     assert result.exit_code == 0, result.output
     assert "1 error" in result.stdout
+
+
+def test_trace_flag_emits_one_span_per_run_attempt_and_check(tmp_path: Path) -> None:
+    result = run_cli(
+        tmp_path, "support_basics", "toy", "--task", "refund-policy", "--repeats", "1", "--trace"
+    )
+    assert result.exit_code == 0, result.output
+    spans = [
+        json.loads(line)
+        for line in result.stderr.splitlines()
+        if line.startswith("{") and '"name"' in line
+    ]
+    names = [s["name"] for s in spans]
+    assert names.count("agent_evals.run") == 1
+    assert names.count("agent_evals.task_attempt") == 1
+    assert names.count("agent_evals.check") == 3

@@ -19,6 +19,7 @@ from agent_evals.loader import SuiteError, load_suite
 from agent_evals.reports.terminal import print_run
 from agent_evals.results import AttemptRecord
 from agent_evals.storage import RunStore, StorageError
+from agent_evals.tracing import TracingUnavailableError, console_tracer, get_tracer
 
 app = typer.Typer(
     name="agent-evals",
@@ -71,6 +72,9 @@ def run(
     judge_model: Annotated[
         str | None, typer.Option(help="Judge model name (or set AGENT_EVALS_JUDGE_MODEL).")
     ] = None,
+    trace: Annotated[
+        bool, typer.Option("--trace", help="Print OpenTelemetry spans to stderr as JSON lines.")
+    ] = False,
 ) -> None:
     """Run a suite against an agent, store the run and print a summary."""
     try:
@@ -93,6 +97,7 @@ def run(
                 retries=retries,
                 seed=seed,
                 on_attempt=progress,
+                tracer=console_tracer() if trace else get_tracer(),
             )
         )
     except (
@@ -102,6 +107,7 @@ def run(
         ImportPathError,
         StorageError,
         JudgeError,
+        TracingUnavailableError,
         ValueError,
     ) as exc:
         fail(str(exc))
