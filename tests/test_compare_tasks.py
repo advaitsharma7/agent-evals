@@ -1,8 +1,8 @@
 import pytest
-from tests.helpers.records import attempts
 
 from agent_evals.compare import classify, diff_tasks
 from agent_evals.summary import TaskSummary, summarize_task
+from tests.helpers.records import attempts
 
 
 def task(task_id: str, statuses: str) -> TaskSummary:

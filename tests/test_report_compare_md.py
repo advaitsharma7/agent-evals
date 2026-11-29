@@ -1,7 +1,6 @@
-from tests.helpers.summaries import priced, run_summary
-
 from agent_evals.compare import compare_runs
 from agent_evals.reports.compare_md import comparison_markdown
+from tests.helpers.summaries import priced, run_summary
 
 
 def render(base: dict[str, str], head: dict[str, str], **kwargs: list) -> str:

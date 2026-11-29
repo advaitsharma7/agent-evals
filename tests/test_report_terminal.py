@@ -1,14 +1,14 @@
 import io
 
 from rich.console import Console
-from tests.helpers.records import attempts
-from tests.helpers.runs import sample_run
-from tests.helpers.summaries import run_summary
 
 from agent_evals.compare import compare_runs
 from agent_evals.reports.terminal import print_comparison, print_failures, print_run
 from agent_evals.storage import RunSummary
 from agent_evals.summary import summarize
+from tests.helpers.records import attempts
+from tests.helpers.runs import sample_run
+from tests.helpers.summaries import run_summary
 
 
 def capture() -> tuple[Console, io.StringIO]:

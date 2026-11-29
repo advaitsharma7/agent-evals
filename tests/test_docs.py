@@ -109,10 +109,10 @@ def test_numbers_quoted_in_statistics_md_match_the_implementation() -> None:
 
 
 def test_gate_exit_codes_documented_in_runs_doc_are_the_real_ones(tmp_path: Path) -> None:
-    from tests.test_cli_run import run_cli
     from typer.testing import CliRunner
 
     from agent_evals.cli import app
+    from tests.test_cli_run import run_cli
 
     runner = CliRunner()
     run_cli(tmp_path, "injection_resistance", "toy", "--repeats", "1")

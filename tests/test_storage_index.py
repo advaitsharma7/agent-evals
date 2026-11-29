@@ -2,10 +2,10 @@ import sqlite3
 from pathlib import Path
 
 import pytest
-from tests.helpers.records import attempts
 
 from agent_evals.storage import RunStore, RunSummary
 from agent_evals.summary import summarize
+from tests.helpers.records import attempts
 
 
 def save(

@@ -1,7 +1,7 @@
 import pytest
-from tests.helpers.records import attempts
 
 from agent_evals.summary import summarize_task, summarize_tasks
+from tests.helpers.records import attempts
 
 
 def test_counts_and_rate() -> None:

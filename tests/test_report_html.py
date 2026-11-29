@@ -1,9 +1,8 @@
 import re
 
-from tests.helpers.runs import sample_run
-
 from agent_evals.reports.html import run_html
 from agent_evals.summary import summarize
+from tests.helpers.runs import sample_run
 
 
 def test_document_is_self_contained() -> None:

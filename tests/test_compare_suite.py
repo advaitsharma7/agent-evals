@@ -1,7 +1,7 @@
 import pytest
-from tests.helpers.summaries import priced, run_summary
 
 from agent_evals.compare import Comparison, compare_runs
+from tests.helpers.summaries import priced, run_summary
 
 
 def test_suite_delta_and_ids() -> None:

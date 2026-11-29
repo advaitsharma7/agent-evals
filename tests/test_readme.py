@@ -98,11 +98,10 @@ def test_every_cli_option_is_in_the_configuration_reference() -> None:
 
 def test_design_decisions_about_defaults_match_the_code(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("AGENT_EVALS_JUDGE_MODEL", raising=False)
-    from tests.helpers.summaries import run_summary
-
     from agent_evals.gate import evaluate_gate
     from agent_evals.judges.base import JudgeError
     from agent_evals.judges.factory import build_judge
+    from tests.helpers.summaries import run_summary
 
     # "the gate fails on errored attempts unless told otherwise"
     head = run_summary("h", {"a": "ppe"})

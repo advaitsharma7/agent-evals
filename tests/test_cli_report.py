@@ -1,9 +1,9 @@
 from pathlib import Path
 
-from tests.test_cli_run import run_cli
 from typer.testing import CliRunner
 
 from agent_evals.cli import app
+from tests.test_cli_run import run_cli
 
 runner = CliRunner(env={"COLUMNS": "160"})
 

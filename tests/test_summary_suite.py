@@ -1,9 +1,9 @@
 import pytest
-from tests.helpers.records import attempt, attempts
 
 from agent_evals.models import Usage
 from agent_evals.stats import wilson_interval
 from agent_evals.summary import summarize
+from tests.helpers.records import attempt, attempts
 
 
 def test_pooled_rate_and_interval() -> None:

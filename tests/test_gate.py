@@ -1,7 +1,7 @@
 import pytest
-from tests.helpers.summaries import run_summary
 
 from agent_evals.gate import evaluate_gate
+from tests.helpers.summaries import run_summary
 
 BASE = {"a": "pppp", "b": "pppp", "c": "pppp", "d": "pppp", "e": "pppp"}
 

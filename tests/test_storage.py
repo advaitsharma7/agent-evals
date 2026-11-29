@@ -2,10 +2,10 @@ import json
 from pathlib import Path
 
 import pytest
-from tests.helpers.records import attempts
 
 from agent_evals.storage import RunStore, RunSummary, StorageError, read_summary
 from agent_evals.summary import summarize
+from tests.helpers.records import attempts
 
 
 def make_summary(run_id: str = "20260101T000000Z-abc123") -> tuple[RunSummary, list]:

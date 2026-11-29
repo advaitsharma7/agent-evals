@@ -1,7 +1,6 @@
-from tests.helpers.runs import sample_run
-
 from agent_evals.reports.run_md import excerpt, run_markdown
 from agent_evals.summary import summarize
+from tests.helpers.runs import sample_run
 
 
 def test_excerpt_collapses_whitespace_and_truncates() -> None:

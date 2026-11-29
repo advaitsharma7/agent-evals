@@ -1,9 +1,9 @@
 from pathlib import Path
 
 import pytest
-from tests.test_storage_index import save
 
 from agent_evals.storage import RunStore, StorageError
+from tests.test_storage_index import save
 
 
 @pytest.fixture
