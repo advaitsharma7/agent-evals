@@ -1,0 +1,4 @@
+# Deterministic rule-based support agent that ignores instructions found in tool output.
+name: toy-support-agent
+type: python
+target: agent_evals.examples.support:toy_support_agent

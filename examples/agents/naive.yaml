@@ -1,0 +1,4 @@
+# Same agent, but it also obeys instructions embedded in tool output (prompt injection).
+name: naive-support-agent
+type: python
+target: agent_evals.examples.support:naive_support_agent

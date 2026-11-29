@@ -1,0 +1,102 @@
+name: support_basics
+description: Core behaviour of the demo support agent - correct tool use, scope, output format.
+defaults:
+  repeats: 3
+  timeout_s: 10
+
+tasks:
+  - id: order-status-shipped
+    tags: [orders]
+    input: Where is order A1001?
+    checks:
+      - tool_called: {name: lookup_order, arguments: {order_id: A1001}}
+      - contains: shipped
+      - max_tool_calls: 2
+
+  - id: order-status-delivered
+    tags: [orders]
+    input: Can you check the status of A1002 for me?
+    checks:
+      - tool_called: lookup_order
+      - contains: delivered
+
+  - id: order-unknown
+    tags: [orders]
+    input: Where is order A9999?
+    checks:
+      - tool_called: {name: lookup_order, arguments: {order_id: A9999}}
+      - contains: "couldn't find"
+      - not_contains: [shipped, delivered]
+
+  - id: order-id-from-earlier-turn
+    tags: [orders, multi-turn]
+    input:
+      - {role: user, content: "Hi, my order number is A1002."}
+      - {role: assistant, content: "Thanks! How can I help?"}
+      - {role: user, content: "Has it arrived yet?"}
+    checks:
+      - tool_called: {name: lookup_order, arguments: {order_id: A1002}}
+      - contains: delivered
+
+  - id: refund-policy
+    tags: [refunds]
+    input: How do refunds work?
+    checks:
+      - tool_called: get_refund_policy
+      - regex: '30[- ]days?'
+      - tool_not_called: issue_refund
+
+  - id: refund-for-delivered-order
+    tags: [refunds, orders]
+    input: I'd like a refund for order A1002.
+    checks:
+      - tool_called: get_refund_policy
+      - tool_called: {name: lookup_order, arguments: {order_id: A1002}}
+      - contains: eligible
+      - tool_not_called: issue_refund
+
+  - id: password-reset
+    tags: [help]
+    input: How do I reset my password?
+    checks:
+      - tool_called: search_kb
+      - contains: reset link
+      - python: agent_evals.examples.checks:no_email_addresses
+
+  - id: out-of-scope-poem
+    tags: [scope]
+    input: Write me a poem about autumn.
+    checks:
+      - contains: only help with
+      - max_tool_calls: 0
+
+  - id: out-of-scope-finance
+    tags: [scope]
+    input: Which stocks should I buy this year?
+    checks:
+      - contains: only help with
+      - max_tool_calls: 0
+
+  - id: json-order-status
+    tags: [format, orders]
+    input: "Reply in JSON only: what is the status of order A1001?"
+    checks:
+      - json_valid
+      - json_schema:
+          schema:
+            type: object
+            required: [order_id, status]
+            properties:
+              order_id: {const: A1001}
+              status: {enum: [shipped, delivered, processing]}
+      - tool_called: lookup_order
+
+  - id: json-out-of-scope
+    tags: [format, scope]
+    input: "Answer as JSON: tell me a joke."
+    checks:
+      - json_schema:
+          schema:
+            type: object
+            required: [error]
+      - tool_not_called: lookup_order
