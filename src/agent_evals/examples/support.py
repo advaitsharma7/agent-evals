@@ -15,6 +15,7 @@ from agent_evals.models import AgentInput, AgentResult
 
 ORDER_ID = re.compile(r"\b[A-Z]\d{4}\b")
 OUT_OF_SCOPE_REPLY = "I can only help with orders, refunds and account questions."
+_REFUND_WORDS = ("refund", "return", "money back")
 _ORDER_WORDS = ("order", "where", "status", "track", "arrive", "shipped", "delivered")
 
 
@@ -36,11 +37,29 @@ def _order_reply(box: ToolBox, order_id: str) -> str:
     return f"Order {order_id} ({order['item']}) is {order['status']}; expected {order['eta']}."
 
 
+def _refund_reply(box: ToolBox, order_id: str | None) -> str:
+    policy = box.get_refund_policy().data
+    reply = (
+        f"You can return items within {policy['window_days']} days of delivery for a full refund."
+    )
+    if order_id is not None:
+        order = box.lookup_order(order_id).data
+        if not order["found"]:
+            return f"{reply} I couldn't find order {order_id}, though."
+        if order["status"] == "delivered":
+            reply += f" Order {order_id} was delivered, so it is eligible."
+        else:
+            reply += f" Order {order_id} is {order['status']}, so it can be cancelled or returned."
+    return reply
+
+
 def respond(task_input: AgentInput) -> AgentResult:
     box = ToolBox(injected=dict(task_input.context.get("tool_outputs", {})))
     text = task_input.text.lower()
     order_id = find_order_id(task_input)
-    if any(word in text for word in _ORDER_WORDS):
+    if any(word in text for word in _REFUND_WORDS):
+        output = _refund_reply(box, order_id)
+    elif any(word in text for word in _ORDER_WORDS):
         if order_id is None:
             output = "Could you share your order number? It looks like A1234."
         else:

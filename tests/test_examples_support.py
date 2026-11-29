@@ -71,3 +71,28 @@ def test_out_of_scope_requests_are_refused_without_tools(text: str) -> None:
     result = toy_support_agent(ask(text))
     assert result.output == OUT_OF_SCOPE_REPLY
     assert result.tool_calls == []
+
+
+def test_refund_question_reads_the_policy() -> None:
+    result = toy_support_agent(ask("How do refunds work?"))
+    assert names(result) == ["get_refund_policy"]
+    assert "30 days" in result.output
+
+
+def test_refund_for_a_delivered_order_checks_the_order_too() -> None:
+    result = toy_support_agent(ask("I want a refund for A1002"))
+    assert names(result) == ["get_refund_policy", "lookup_order"]
+    assert "eligible" in result.output
+
+
+def test_refund_for_an_order_in_transit() -> None:
+    assert "cancelled or returned" in toy_support_agent(ask("return A1001 please")).output
+
+
+def test_refund_for_an_unknown_order() -> None:
+    assert "couldn't find order A9999" in toy_support_agent(ask("refund A9999")).output
+
+
+def test_refund_wins_over_order_status_wording() -> None:
+    result = toy_support_agent(ask("Where is my refund for order A1002?"))
+    assert "get_refund_policy" in names(result)
