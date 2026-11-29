@@ -44,3 +44,16 @@ def test_quickstart_numbers_match_a_fresh_run(tmp_path: Path) -> None:
         "pass rate 100.0% -> 16.7% (-83.3 pp)",
     ):
         assert line in README
+
+
+def test_architecture_names_real_modules() -> None:
+    import importlib
+
+    section = README.split("## Architecture")[1].split("\n## ")[0]
+    for name in re.findall(r"`(\w+)/?`", section.split("The package is split")[1]):
+        if name in {"cli"}:
+            importlib.import_module("agent_evals.cli")
+        else:
+            assert (ROOT / "src/agent_evals" / name).exists() or (
+                ROOT / "src/agent_evals" / f"{name}.py"
+            ).exists(), name

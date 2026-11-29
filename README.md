@@ -92,3 +92,26 @@ agent config for your own agent.
 The demo agents are rule-based simulations written for this repository. They show how
 the harness behaves; they are not language models and say nothing about how a real
 model fares on the same tasks.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    S[suite.yaml] --> L[loader<br/>validates tasks and checks]
+    A[agent.yaml] --> AD[adapter<br/>python / http / command]
+    L --> R[runner<br/>concurrency, timeout, retries, seeds]
+    AD --> R
+    R --> C[checks<br/>deterministic + llm_judge]
+    J[judge<br/>Anthropic / OpenAI / mock] -.-> C
+    C --> ST[summary<br/>pass rate, Wilson interval, pass@k, latency, cost]
+    ST --> RS[(runs/&lt;id&gt;/<br/>results.jsonl, summary.json<br/>index.sqlite)]
+    RS --> CMP[compare<br/>task flips, suite delta]
+    CMP --> G[gate<br/>exit code for CI]
+    RS --> RP[report<br/>HTML, Markdown]
+    R -.-> T[OpenTelemetry spans]
+```
+
+The package is split along those boxes: `loader` and `models` (suite format),
+`agents/` (adapters), `checks/` (a registry of pluggable checks), `judges/`, `runner`,
+`summary` and `stats`, `storage`, `compare` and `gate`, `reports/`, `tracing`, and a thin
+`cli`. Everything except the CLI is usable as a library.
