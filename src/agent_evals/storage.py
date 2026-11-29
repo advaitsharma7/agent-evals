@@ -145,6 +145,37 @@ class RunStore:
             count += 1
         return count
 
+    def resolve(self, ref: str) -> Path:
+        """Find a run directory from a reference.
+
+        ``ref`` may be a run id, a unique run-id prefix, ``latest`` / ``latest~N`` (the
+        N-th most recent run), or a path to a run directory or its ``summary.json``.
+        """
+        path = Path(ref)
+        if path.is_file() and path.name == "summary.json":
+            return path.parent
+        if path.is_dir() and (path / "summary.json").exists():
+            return path
+        run_ids = sorted((p.parent.name for p in self.root.glob("*/summary.json")), reverse=True)
+        if ref == "latest" or ref.startswith("latest~"):
+            try:
+                offset = int(ref.partition("~")[2] or 0)
+            except ValueError:
+                raise StorageError(f"bad run reference {ref!r}; use latest or latest~N") from None
+            if offset >= len(run_ids):
+                raise StorageError(f"{ref}: only {len(run_ids)} run(s) in {self.root}")
+            return self.run_dir(run_ids[offset])
+        matches = [run_id for run_id in run_ids if run_id.startswith(ref)]
+        if len(matches) == 1:
+            return self.run_dir(matches[0])
+        if not matches:
+            raise StorageError(f"no run matching {ref!r} in {self.root}")
+        raise StorageError(f"{ref!r} is ambiguous: {', '.join(matches[:5])}")
+
+    def load(self, ref: str) -> RunSummary:
+        """Resolve ``ref`` and read its summary."""
+        return read_summary(self.resolve(ref) / "summary.json")
+
     def run_dir(self, run_id: str) -> Path:
         return self.root / run_id
 
