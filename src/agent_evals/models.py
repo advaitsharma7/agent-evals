@@ -64,3 +64,58 @@ class AgentInput(BaseModel):
             if message.role == "user":
                 return message.content
         return ""
+
+
+class CheckSpec(BaseModel):
+    """A check as written in a suite: its registered type plus raw parameters."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    type: str
+    params: dict[str, Any] = Field(default_factory=dict)
+
+
+class Task(BaseModel):
+    """One unit of work for the agent, with the checks that score it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(min_length=1)
+    input: str | list[Message]
+    context: dict[str, Any] = Field(default_factory=dict)
+    tags: list[str] = Field(default_factory=list)
+    checks: list[CheckSpec] = Field(min_length=1)
+    repeats: int | None = Field(default=None, ge=1)
+    timeout_s: float | None = Field(default=None, gt=0)
+
+    def messages(self) -> list[Message]:
+        """The task input as a list of chat messages."""
+        if isinstance(self.input, str):
+            return [Message(role="user", content=self.input)]
+        return list(self.input)
+
+
+class SuiteDefaults(BaseModel):
+    """Suite-wide values that tasks may override."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    repeats: int = Field(default=1, ge=1)
+    timeout_s: float = Field(default=60.0, gt=0)
+
+
+class Suite(BaseModel):
+    """A named collection of tasks."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1)
+    description: str = ""
+    defaults: SuiteDefaults = Field(default_factory=SuiteDefaults)
+    tasks: list[Task] = Field(min_length=1)
+
+    def repeats_for(self, task: Task) -> int:
+        return task.repeats if task.repeats is not None else self.defaults.repeats
+
+    def timeout_for(self, task: Task) -> float:
+        return task.timeout_s if task.timeout_s is not None else self.defaults.timeout_s
