@@ -232,3 +232,13 @@ async def test_no_seed_by_default() -> None:
     records = await run_suite(parse_suite(SUITE), agent)
     assert all(i.seed is None for i in agent.inputs)
     assert all(r.seed is None for r in records)
+
+
+async def test_progress_callback_sees_every_attempt() -> None:
+    seen: list[tuple[int, int, str]] = []
+    await run_suite(
+        parse_suite(SUITE),
+        ScriptedAgent(),
+        on_attempt=lambda done, total, record: seen.append((done, total, record.task_id)),
+    )
+    assert seen == [(1, 3, "greet"), (2, 3, "greet"), (3, 3, "lookup")]

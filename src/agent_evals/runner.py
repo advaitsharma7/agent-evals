@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import asyncio
 import time
+from collections.abc import Callable
 
 from agent_evals.agents.base import Agent
 from agent_evals.checks.base import CheckContext, CheckResult, run_check
 from agent_evals.judges.base import Judge
 from agent_evals.models import AgentInput, AgentResult, Suite, Task
 from agent_evals.results import AttemptRecord, derive_status
+
+ProgressCallback = Callable[[int, int, AttemptRecord], None]
 
 
 async def score(task: Task, result: AgentResult, judge: Judge | None) -> list[CheckResult]:
@@ -85,23 +88,32 @@ async def run_suite(
     retries: int = 0,
     retry_delay_s: float = 0.0,
     seed: int | None = None,
+    on_attempt: ProgressCallback | None = None,
 ) -> list[AttemptRecord]:
     """Run every task ``repeats`` times and return the scored attempts.
 
     At most ``concurrency`` attempts are in flight at once. The returned list is in
     suite order (task order, then repeat) regardless of completion order.
+    ``on_attempt(done, total, record)`` is called as each attempt finishes.
     """
     if concurrency < 1:
         raise ValueError("concurrency must be at least 1")
     if retries < 0:
         raise ValueError("retries must not be negative")
     semaphore = asyncio.Semaphore(concurrency)
+    total = sum(suite.repeats_for(task) for task in suite.tasks)
+    done = 0
 
     async def limited(task: Task, repeat: int) -> AttemptRecord:
         async with semaphore:
-            return await run_attempt(
+            record = await run_attempt(
                 task, repeat, agent, judge, suite.timeout_for(task), retries, retry_delay_s, seed
             )
+        nonlocal done
+        done += 1
+        if on_attempt is not None:
+            on_attempt(done, total, record)
+        return record
 
     jobs = [
         limited(task, repeat) for task in suite.tasks for repeat in range(suite.repeats_for(task))
