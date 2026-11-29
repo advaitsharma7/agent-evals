@@ -3,7 +3,7 @@
 from pathlib import Path
 
 import yaml
-from typer.testing import CliRunner
+from typer.main import get_command
 
 from agent_evals.cli import app
 
@@ -30,12 +30,13 @@ def test_example_pr_workflow_uses_only_real_cli_commands_and_flags() -> None:
         if step.get("run", "").startswith("agent-evals")
     ]
     assert len(commands) == 3
-    runner = CliRunner(env={"COLUMNS": "200"})
+    commands_by_name = get_command(app).commands  # type: ignore[attr-defined]
     for command in commands:
         _, name, *rest = command.split()
-        help_text = runner.invoke(app, [name, "--help"]).stdout
-        for flag in (part for part in rest if part.startswith("--")):
-            assert flag in help_text, f"{flag} is not an option of {name}"
+        subcommand = commands_by_name[name]
+        options = {opt for param in subcommand.params for opt in param.opts}
+        for flag in (part.split("=")[0] for part in rest if part.startswith("--")):
+            assert flag in options, f"{flag} is not an option of {name}"
 
 
 def test_example_pr_workflow_writes_the_markdown_comparison_to_the_job_summary() -> None:
