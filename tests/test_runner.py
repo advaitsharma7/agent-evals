@@ -218,3 +218,17 @@ async def test_retry_delay_backs_off_exponentially(monkeypatch: pytest.MonkeyPat
 async def test_negative_retries_rejected() -> None:
     with pytest.raises(ValueError, match="retries"):
         await run_suite(parse_suite(many_tasks(1)), SlowAgent(), retries=-1)
+
+
+async def test_seed_is_offset_by_repeat_and_recorded() -> None:
+    agent = ScriptedAgent()
+    records = await run_suite(parse_suite(SUITE), agent, seed=100)
+    assert [i.seed for i in agent.inputs] == [100, 101, 100]
+    assert [r.seed for r in records] == [100, 101, 100]
+
+
+async def test_no_seed_by_default() -> None:
+    agent = ScriptedAgent()
+    records = await run_suite(parse_suite(SUITE), agent)
+    assert all(i.seed is None for i in agent.inputs)
+    assert all(r.seed is None for r in records)

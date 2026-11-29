@@ -43,14 +43,20 @@ async def run_attempt(
     timeout_s: float,
     retries: int = 0,
     retry_delay_s: float = 0.0,
+    seed: int | None = None,
 ) -> AttemptRecord:
     """Run one attempt, retrying only when the adapter reports an error.
 
     A failed check is a real result and is never retried. Delay between retries
-    doubles each time, starting at ``retry_delay_s``.
+    doubles each time, starting at ``retry_delay_s``. With a base ``seed``, attempt
+    ``n`` of every task gets seed ``seed + n``, so repeats differ but runs reproduce.
     """
     agent_input = AgentInput(
-        task_id=task.id, messages=task.messages(), context=task.context, attempt=repeat
+        task_id=task.id,
+        messages=task.messages(),
+        context=task.context,
+        seed=None if seed is None else seed + repeat,
+        attempt=repeat,
     )
     tries = 1
     result = await invoke(agent, agent_input, timeout_s)
@@ -67,6 +73,7 @@ async def run_attempt(
         checks=checks,
         result=result,
         tries=tries,
+        seed=agent_input.seed,
     )
 
 
@@ -77,6 +84,7 @@ async def run_suite(
     concurrency: int = 4,
     retries: int = 0,
     retry_delay_s: float = 0.0,
+    seed: int | None = None,
 ) -> list[AttemptRecord]:
     """Run every task ``repeats`` times and return the scored attempts.
 
@@ -92,7 +100,7 @@ async def run_suite(
     async def limited(task: Task, repeat: int) -> AttemptRecord:
         async with semaphore:
             return await run_attempt(
-                task, repeat, agent, judge, suite.timeout_for(task), retries, retry_delay_s
+                task, repeat, agent, judge, suite.timeout_for(task), retries, retry_delay_s, seed
             )
 
     jobs = [
