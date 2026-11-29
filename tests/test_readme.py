@@ -3,6 +3,8 @@
 import re
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parent.parent
 README = (ROOT / "README.md").read_text()
 
@@ -92,3 +94,19 @@ def test_every_cli_option_is_in_the_configuration_reference() -> None:
             for flag in getattr(param, "opts", []):
                 if flag.startswith("--") and flag != "--help" and flag != "--runs-dir":
                     assert flag in section, f"{name} {flag} missing from README"
+
+
+def test_design_decisions_about_defaults_match_the_code() -> None:
+    from tests.helpers.summaries import run_summary
+
+    from agent_evals.gate import evaluate_gate
+    from agent_evals.judges.base import JudgeError
+    from agent_evals.judges.factory import build_judge
+
+    # "the gate fails on errored attempts unless told otherwise"
+    head = run_summary("h", {"a": "ppe"})
+    assert not evaluate_gate(run_summary("b", {"a": "pp"}), head).passed
+    assert evaluate_gate(run_summary("b", {"a": "pp"}), head, allow_errors=True).passed
+    # "no default judge model"
+    with pytest.raises(JudgeError, match="no judge model"):
+        build_judge("openai")

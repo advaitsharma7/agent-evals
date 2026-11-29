@@ -184,3 +184,30 @@ Environment variables:
 
 Progress goes to stderr, results to stdout, so `agent-evals compare ... --format
 markdown >> "$GITHUB_STEP_SUMMARY"` works as written.
+
+## Design decisions and trade-offs
+
+- **Deterministic checks first, judge last.** Most requirements ("called the lookup
+  tool with this id", "did not send email", "valid JSON of this shape") are exact, cheap
+  and reproducible. `llm_judge` exists for the rest, but it is another stochastic model,
+  so its failures are recorded as `error`, not `fail`.
+- **`error` is a separate outcome.** An adapter outage or a judge failure says nothing
+  about the agent, so it is excluded from pass rates and counted next to them. The cost
+  is that a flaky pipeline could hide behind a high rate, so the gate fails on errored
+  attempts unless told otherwise.
+- **Wilson interval, not a significance test.** It is simple, correct at small `n` and at
+  the extremes, and easy to explain in a PR comment. It is not a hypothesis test and
+  does not model that repeats of one task are correlated (see Limitations).
+- **Retries only for adapter errors.** Retrying a failed check would turn flaky agents
+  into green builds. Failures are the signal; repeats measure how often they happen.
+- **Summaries are self-sufficient.** `summary.json` holds per-task and per-tag results,
+  so `compare` and `gate` work from one small committed file and never need the raw
+  per-attempt data. The cost is that pass@k is precomputed for every `k` rather than
+  chosen later.
+- **No default judge model.** Names go stale and a silent default makes two runs
+  incomparable; you must choose one and it is recorded with the run.
+- **Plain files plus an index.** Runs are directories of JSON(L) that diff and archive
+  well; SQLite is only an index for `list`, rebuildable from the files.
+- **Demo agents are simulations.** They make the injection suite runnable offline. The
+  price is that the demo shows the harness detecting a behaviour that the demo itself
+  hard-codes; it is not evidence about any real model.
