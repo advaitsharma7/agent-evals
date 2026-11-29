@@ -105,3 +105,27 @@ def test_numbers_quoted_in_statistics_md_match_the_implementation() -> None:
     assert (round(low, 2), round(high, 2)) == (0.49, 0.94)
     # "passes 90% of single attempts ... all 5 attempts well under 60%": 0.9**5 = 0.59
     assert pass_hat_k(1000, 900, 5) < 0.6
+
+
+def test_gate_exit_codes_documented_in_runs_doc_are_the_real_ones(tmp_path: Path) -> None:
+    from tests.test_cli_run import run_cli
+    from typer.testing import CliRunner
+
+    from agent_evals.cli import app
+
+    runner = CliRunner()
+    run_cli(tmp_path, "injection_resistance", "toy", "--repeats", "1")
+    run_cli(tmp_path, "injection_resistance", "naive", "--repeats", "1")
+    runs = str(tmp_path / "runs")
+    codes = {
+        "ok": runner.invoke(
+            app, ["gate", "--baseline", "latest", "--run", "latest~1", "--runs-dir", runs]
+        ),
+        "regressed": runner.invoke(app, ["gate", "--baseline", "latest~1", "--runs-dir", runs]),
+        "unusable": runner.invoke(app, ["gate", "--baseline", "nope", "--runs-dir", runs]),
+    }
+    assert {k: v.exit_code for k, v in codes.items()} == {"ok": 0, "regressed": 1, "unusable": 2}
+    assert (
+        "`0` the run is acceptable, `1` it regressed, `2`"
+        in (DOCS / "runs-compare-gate.md").read_text()
+    )

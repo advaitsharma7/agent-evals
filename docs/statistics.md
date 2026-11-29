@@ -42,8 +42,8 @@ For a task with `n` scored attempts of which `c` passed:
   the agent must work every time. It falls quickly as `k` grows: an agent that passes
   90% of single attempts may pass all 5 attempts well under 60% of the time.
 
-Both are stored per task for every `k` from 1 to `n`; the HTML and Markdown reports show
-pass^n (all repeats passed).
+Both are stored per task in `summary.json` for every `k` from 1 to `n`; the Markdown
+report shows pass^n (all repeats passed).
 
 ## Comparing two runs
 
