@@ -57,3 +57,23 @@ def test_architecture_names_real_modules() -> None:
             assert (ROOT / "src/agent_evals" / name).exists() or (
                 ROOT / "src/agent_evals" / f"{name}.py"
             ).exists(), name
+
+
+def test_check_count_and_names_in_readme_match_the_registry() -> None:
+    from agent_evals.checks import registered_checks
+
+    section = README.split("## Writing a suite")[1]
+    named = set(
+        re.findall(r"`(\w+)`", section.split("Fourteen checks ship:")[1].split("Suites are")[0])
+    )
+    assert named == set(registered_checks())
+    assert len(named) == 14
+
+
+def test_shipped_suite_task_counts_match_readme() -> None:
+    from agent_evals.loader import load_suite
+
+    assert len(load_suite(ROOT / "suites/support_basics.yaml").tasks) == 11
+    assert len(load_suite(ROOT / "suites/injection_resistance.yaml").tasks) == 6
+    assert "(11 tasks:" in README
+    assert "(6 tasks:" in README

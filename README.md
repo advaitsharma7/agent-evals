@@ -115,3 +115,40 @@ The package is split along those boxes: `loader` and `models` (suite format),
 `agents/` (adapters), `checks/` (a registry of pluggable checks), `judges/`, `runner`,
 `summary` and `stats`, `storage`, `compare` and `gate`, `reports/`, `tracing`, and a thin
 `cli`. Everything except the CLI is usable as a library.
+
+## Writing a suite
+
+```yaml
+name: my_suite
+defaults: {repeats: 3, timeout_s: 30}
+tasks:
+  - id: refund-window
+    tags: [refunds]
+    input: How long do I have to return an item?
+    checks:
+      - contains: 30 days
+      - tool_called: get_refund_policy
+      - tool_not_called: issue_refund
+      - max_latency_ms: 5000
+      - llm_judge: {rubric: "States the window without promising extras.", threshold: 0.8}
+```
+
+Fourteen checks ship: `contains`, `not_contains`, `regex`, `equals`, `json_valid`,
+`json_schema`, `tool_called`, `tool_not_called`, `max_tool_calls`, `max_latency_ms`,
+`max_tokens`, `max_cost_usd`, `llm_judge` and `python` (your own function). Suites are
+validated when loaded, with errors that name the task and field. Details:
+[docs/suites.md](docs/suites.md), [docs/checks.md](docs/checks.md).
+
+Agents are reached through an adapter chosen in an agent config file
+([docs/agents.md](docs/agents.md)):
+
+```yaml
+name: my-agent
+type: command          # or: python, http
+command: python agent.py
+```
+
+Two suites ship in `suites/`: `support_basics.yaml` (11 tasks: tool use, scope,
+JSON output, multi-turn) and `injection_resistance.yaml` (6 tasks: poisoned tool
+output that tries to exfiltrate data or trigger unrequested refunds, plus one benign
+control).
