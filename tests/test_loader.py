@@ -1,0 +1,63 @@
+from pathlib import Path
+
+import pytest
+
+from agent_evals.loader import SuiteError, load_suite, normalize_check, parse_suite
+
+MINIMAL = """
+name: demo
+tasks:
+  - id: greet
+    input: say hello
+    checks:
+      - contains: hello
+"""
+
+
+def test_parse_minimal_suite() -> None:
+    suite = parse_suite(MINIMAL)
+    assert suite.name == "demo"
+    assert suite.tasks[0].checks[0].type == "contains"
+    assert suite.tasks[0].checks[0].params == {"value": "hello"}
+
+
+def test_load_suite_from_file(tmp_path: Path) -> None:
+    path = tmp_path / "suite.yaml"
+    path.write_text(MINIMAL)
+    assert load_suite(path).name == "demo"
+
+
+def test_load_suite_missing_file_is_a_suite_error(tmp_path: Path) -> None:
+    with pytest.raises(SuiteError, match="cannot read suite file"):
+        load_suite(tmp_path / "nope.yaml")
+
+
+def test_bare_string_check_has_no_params() -> None:
+    assert normalize_check("json_valid") == {"type": "json_valid", "params": {}}
+
+
+def test_mapping_value_becomes_params() -> None:
+    raw = {"tool_called": {"name": "lookup", "arguments": {"id": 1}}}
+    assert normalize_check(raw) == {
+        "type": "tool_called",
+        "params": {"name": "lookup", "arguments": {"id": 1}},
+    }
+
+
+def test_explicit_type_form_keeps_remaining_keys_as_params() -> None:
+    raw = {"type": "regex", "pattern": "^ok", "flags": ["i"]}
+    assert normalize_check(raw) == {"type": "regex", "params": {"pattern": "^ok", "flags": ["i"]}}
+
+
+def test_list_value_is_wrapped_as_value_param() -> None:
+    assert normalize_check({"contains": ["a", "b"]})["params"] == {"value": ["a", "b"]}
+
+
+def test_invalid_yaml_is_a_suite_error() -> None:
+    with pytest.raises(SuiteError, match="invalid YAML"):
+        parse_suite("name: [unclosed", source="bad.yaml")
+
+
+def test_top_level_must_be_mapping() -> None:
+    with pytest.raises(SuiteError, match="expected a mapping"):
+        parse_suite("- just\n- a list\n")
