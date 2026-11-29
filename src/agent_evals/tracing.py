@@ -7,9 +7,10 @@ wherever the user's SDK configuration sends them); without it, tracing is a no-o
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
-from typing import Any, Protocol
+from typing import Any, Protocol, TextIO
 
 
 class SpanHandle(Protocol):
@@ -64,3 +65,28 @@ def get_tracer() -> Tracer:
     except ImportError:
         return NoopTracer()
     return OtelTracer(trace.get_tracer("agent_evals"))
+
+
+class TracingUnavailableError(RuntimeError):
+    """Tracing was requested but the ``otel`` extra is not installed."""
+
+
+def console_tracer(stream: TextIO | None = None) -> Tracer:
+    """A tracer that writes each finished span as one JSON line (stderr by default).
+
+    Uses a private ``TracerProvider`` so it does not touch the application's global
+    OpenTelemetry configuration. Needs ``pip install agent-evals[otel]``.
+    """
+    try:
+        from opentelemetry.sdk.trace import TracerProvider
+        from opentelemetry.sdk.trace.export import ConsoleSpanExporter, SimpleSpanProcessor
+    except ImportError as exc:
+        raise TracingUnavailableError(
+            "tracing needs the OpenTelemetry SDK: pip install 'agent-evals[otel]'"
+        ) from exc
+    exporter = ConsoleSpanExporter(
+        out=stream or sys.stderr, formatter=lambda span: span.to_json(indent=None) + "\n"
+    )
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    return OtelTracer(provider.get_tracer("agent_evals"))
