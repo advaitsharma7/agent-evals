@@ -12,6 +12,7 @@ from agent_evals.checks.base import (
     register,
     registered_checks,
     run_check,
+    scalar_param_for,
     validate_spec,
 )
 
@@ -22,5 +23,6 @@ __all__ = [
     "register",
     "registered_checks",
     "run_check",
+    "scalar_param_for",
     "validate_spec",
 ]

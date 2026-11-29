@@ -75,7 +75,7 @@ class RegexParams(StrictParams):
         return value
 
 
-@register("regex", RegexParams)
+@register("regex", RegexParams, scalar_param="pattern")
 def regex(ctx: CheckContext, params: Any) -> CheckResult:
     """Pass when the pattern matches anywhere in the output (``re.search``)."""
     flags = 0

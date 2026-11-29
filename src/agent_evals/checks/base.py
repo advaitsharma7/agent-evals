@@ -67,6 +67,7 @@ class CheckDef:
     name: str
     params_model: type[BaseModel]
     fn: CheckFn
+    scalar_param: str = "value"
 
 
 class CheckConfigError(ValueError):
@@ -76,13 +77,19 @@ class CheckConfigError(ValueError):
 _REGISTRY: dict[str, CheckDef] = {}
 
 
-def register(name: str, params_model: type[BaseModel]) -> Callable[[CheckFn], CheckFn]:
-    """Register ``fn`` as the implementation of check type ``name``."""
+def register(
+    name: str, params_model: type[BaseModel], scalar_param: str = "value"
+) -> Callable[[CheckFn], CheckFn]:
+    """Register ``fn`` as the implementation of check type ``name``.
+
+    ``scalar_param`` names the parameter that a bare scalar in a suite file maps to,
+    so ``- regex: "^ok"`` means ``pattern: "^ok"``.
+    """
 
     def decorator(fn: CheckFn) -> CheckFn:
         if name in _REGISTRY:
             raise ValueError(f"check {name!r} is already registered")
-        _REGISTRY[name] = CheckDef(name=name, params_model=params_model, fn=fn)
+        _REGISTRY[name] = CheckDef(name, params_model, fn, scalar_param)
         return fn
 
     return decorator
@@ -90,6 +97,12 @@ def register(name: str, params_model: type[BaseModel]) -> Callable[[CheckFn], Ch
 
 def registered_checks() -> list[str]:
     return sorted(_REGISTRY)
+
+
+def scalar_param_for(name: str) -> str:
+    """Parameter a bare scalar maps to for check ``name`` (``value`` if unknown)."""
+    definition = _REGISTRY.get(name)
+    return definition.scalar_param if definition else "value"
 
 
 def get_check(name: str) -> CheckDef:

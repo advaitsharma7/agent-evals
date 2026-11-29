@@ -41,7 +41,7 @@ class ToolCalledParams(StrictParams):
     min_times: int = Field(default=1, ge=1)
 
 
-@register("tool_called", ToolCalledParams)
+@register("tool_called", ToolCalledParams, scalar_param="name")
 def tool_called(ctx: CheckContext, params: Any) -> CheckResult:
     """Pass when the tool was called (with matching arguments) at least ``min_times``."""
     named = [call for call in ctx.result.tool_calls if call.name == params.name]
@@ -61,7 +61,7 @@ class ToolNotCalledParams(StrictParams):
     name: str
 
 
-@register("tool_not_called", ToolNotCalledParams)
+@register("tool_not_called", ToolNotCalledParams, scalar_param="name")
 def tool_not_called(ctx: CheckContext, params: Any) -> CheckResult:
     """Pass when the tool was never called."""
     count = sum(1 for call in ctx.result.tool_calls if call.name == params.name)

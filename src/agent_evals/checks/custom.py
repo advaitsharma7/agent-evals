@@ -36,7 +36,7 @@ def _coerce(outcome: Any) -> CheckResult:
     return errored(f"user check returned {type(outcome).__name__}; expected bool or (bool, reason)")
 
 
-@register("python", PythonParams)
+@register("python", PythonParams, scalar_param="path")
 async def python_check(ctx: CheckContext, params: Any) -> CheckResult:
     """Call ``fn(result, task, **args)``; it may be sync or async."""
     fn = import_object(params.path)

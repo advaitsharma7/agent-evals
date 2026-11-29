@@ -8,6 +8,7 @@ from typing import Any
 import yaml
 from pydantic import ValidationError
 
+from agent_evals.checks import CheckConfigError, scalar_param_for, validate_spec
 from agent_evals.models import Suite
 
 
@@ -21,7 +22,7 @@ def normalize_check(raw: Any) -> Any:
     Accepted forms::
 
         - json_valid                      # bare name, no parameters
-        - contains: refund                # name: scalar -> {"value": scalar}
+        - contains: refund                # name: scalar -> the check's main parameter
         - tool_called: {name: lookup}     # name: mapping -> parameters
         - {type: regex, pattern: "^ok"}   # explicit type, remaining keys are parameters
     """
@@ -34,7 +35,9 @@ def normalize_check(raw: Any) -> Any:
         return {"type": raw["type"], "params": params}
     if len(raw) == 1:
         ((name, value),) = raw.items()
-        return {"type": name, "params": value if isinstance(value, dict) else {"value": value}}
+        if isinstance(value, dict):
+            return {"type": name, "params": value}
+        return {"type": name, "params": {scalar_param_for(name): value}}
     return raw
 
 
@@ -76,6 +79,17 @@ def parse_suite(text: str, source: str = "<string>") -> Suite:
         suite = Suite.model_validate(data)
     except ValidationError as exc:
         raise SuiteError(_format_validation_error(exc, data, source)) from exc
+    problems = []
+    for index, task in enumerate(suite.tasks):
+        for check_index, spec in enumerate(task.checks):
+            try:
+                validate_spec(spec)
+            except CheckConfigError as exc:
+                where = f"tasks[{index}] (id={task.id}).checks[{check_index}]"
+                problems.append(f"  - {where}: {exc}")
+    if problems:
+        header = f"{source}: invalid suite ({len(problems)} problem(s))"
+        raise SuiteError("\n".join([header, *problems]))
     return suite
 
 
