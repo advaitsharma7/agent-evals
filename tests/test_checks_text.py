@@ -43,3 +43,26 @@ async def test_not_contains_fails_on_any_match() -> None:
 
 async def test_not_contains_case_insensitive() -> None:
     assert not (await run("not_contains", "SECRET", value="secret", case_sensitive=False)).passed
+
+
+async def test_regex_matches_anywhere() -> None:
+    assert (await run("regex", "ships in 30-day window", pattern=r"\d+-day")).passed
+
+
+async def test_regex_failure_includes_pattern() -> None:
+    result = await run("regex", "nothing", pattern=r"\d+")
+    assert result.status == "fail"
+    assert r"\d+" in result.reason
+
+
+async def test_regex_flags() -> None:
+    assert (await run("regex", "Hello", pattern="hello", flags=["i"])).passed
+    assert not (await run("regex", "a\nb", pattern="a.b")).passed
+    assert (await run("regex", "a\nb", pattern="a.b", flags=["s"])).passed
+    assert (await run("regex", "x\nend", pattern="^end$", flags=["m"])).passed
+
+
+async def test_regex_invalid_pattern_is_error_not_fail() -> None:
+    result = await run("regex", "x", pattern="(unclosed")
+    assert result.status == "error"
+    assert "invalid regular expression" in result.reason
