@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from pydantic import ValidationError
 
 from agent_evals.models import Suite
 
@@ -37,6 +38,29 @@ def normalize_check(raw: Any) -> Any:
     return raw
 
 
+def _location(loc: tuple[int | str, ...], data: Any) -> str:
+    """Render a pydantic error location like ``tasks[2] (id=refund).checks[0]``."""
+    rendered = ""
+    node = data
+    for part in loc:
+        if isinstance(part, int):
+            rendered += f"[{part}]"
+            node = node[part] if isinstance(node, list) and part < len(node) else None
+            if isinstance(node, dict) and "id" in node and rendered.startswith("tasks"):
+                rendered += f" (id={node['id']})"
+        else:
+            rendered += f".{part}" if rendered else str(part)
+            node = node.get(part) if isinstance(node, dict) else None
+    return rendered or "<root>"
+
+
+def _format_validation_error(exc: ValidationError, data: Any, source: str) -> str:
+    lines = [f"{source}: invalid suite ({exc.error_count()} problem(s))"]
+    for error in exc.errors():
+        lines.append(f"  - {_location(error['loc'], data)}: {error['msg']}")
+    return "\n".join(lines)
+
+
 def parse_suite(text: str, source: str = "<string>") -> Suite:
     """Parse suite YAML text into a :class:`Suite`."""
     try:
@@ -48,7 +72,11 @@ def parse_suite(text: str, source: str = "<string>") -> Suite:
     for task in data.get("tasks") or []:
         if isinstance(task, dict) and isinstance(task.get("checks"), list):
             task["checks"] = [normalize_check(check) for check in task["checks"]]
-    return Suite.model_validate(data)
+    try:
+        suite = Suite.model_validate(data)
+    except ValidationError as exc:
+        raise SuiteError(_format_validation_error(exc, data, source)) from exc
+    return suite
 
 
 def load_suite(path: str | Path) -> Suite:

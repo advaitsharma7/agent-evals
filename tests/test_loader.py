@@ -61,3 +61,33 @@ def test_invalid_yaml_is_a_suite_error() -> None:
 def test_top_level_must_be_mapping() -> None:
     with pytest.raises(SuiteError, match="expected a mapping"):
         parse_suite("- just\n- a list\n")
+
+
+def test_validation_errors_name_the_task_and_field() -> None:
+    text = """
+name: demo
+tasks:
+  - id: ok
+    input: hi
+    checks: [json_valid]
+  - id: broken
+    input: hi
+    repeats: 0
+    checks: [json_valid]
+"""
+    with pytest.raises(SuiteError) as info:
+        parse_suite(text, source="suite.yaml")
+    message = str(info.value)
+    assert "suite.yaml: invalid suite" in message
+    assert "tasks[1] (id=broken).repeats" in message
+
+
+def test_unknown_task_field_is_reported() -> None:
+    text = "name: d\ntasks:\n  - id: a\n    input: x\n    checkz: []\n    checks: [json_valid]\n"
+    with pytest.raises(SuiteError, match="checkz"):
+        parse_suite(text)
+
+
+def test_missing_tasks_is_reported() -> None:
+    with pytest.raises(SuiteError, match="tasks"):
+        parse_suite("name: empty\n")
