@@ -85,6 +85,10 @@ class Comparison(BaseModel):
     head_ci: tuple[float, float]
     base_errors: int
     head_errors: int
+    latency_p50_ms: tuple[float | None, float | None] = (None, None)
+    latency_p95_ms: tuple[float | None, float | None] = (None, None)
+    total_cost_usd: tuple[float | None, float | None] = (None, None)
+    total_tokens: tuple[int, int] = (0, 0)
     tasks: list[TaskDiff]
 
     @property
@@ -103,6 +107,14 @@ class Comparison(BaseModel):
         """
         return self.base_ci[0] <= self.head_ci[1] and self.head_ci[0] <= self.base_ci[1]
 
+    @staticmethod
+    def change(pair: tuple[float | None, float | None] | tuple[int, int]) -> float | None:
+        """``head - base`` for a (base, head) pair, ``None`` if either side is missing."""
+        base, head = pair
+        if base is None or head is None:
+            return None
+        return head - base
+
     def of_kind(self, *kinds: DiffKind) -> list[TaskDiff]:
         return [d for d in self.tasks if d.kind in kinds]
 
@@ -118,5 +130,12 @@ def compare_runs(base: RunSummary, head: RunSummary, pass_threshold: float = 0.5
         head_ci=(head.stats.ci_low, head.stats.ci_high),
         base_errors=base.stats.errors,
         head_errors=head.stats.errors,
+        latency_p50_ms=(base.stats.latency_p50_ms, head.stats.latency_p50_ms),
+        latency_p95_ms=(base.stats.latency_p95_ms, head.stats.latency_p95_ms),
+        total_cost_usd=(base.stats.total_cost_usd, head.stats.total_cost_usd),
+        total_tokens=(
+            base.stats.total_input_tokens + base.stats.total_output_tokens,
+            head.stats.total_input_tokens + head.stats.total_output_tokens,
+        ),
         tasks=diff_tasks(base.stats.tasks, head.stats.tasks, pass_threshold),
     )

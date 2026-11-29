@@ -1,7 +1,7 @@
 import pytest
-from tests.helpers.summaries import run_summary
+from tests.helpers.summaries import priced, run_summary
 
-from agent_evals.compare import compare_runs
+from agent_evals.compare import Comparison, compare_runs
 
 
 def test_suite_delta_and_ids() -> None:
@@ -51,3 +51,19 @@ def test_of_kind_filters_diffs() -> None:
     assert [d.task_id for d in comparison.of_kind("regressed")] == ["a"]
     assert [d.task_id for d in comparison.of_kind("fixed")] == ["b"]
     assert [d.task_id for d in comparison.of_kind("regressed", "fixed")] == ["a", "b"]
+
+
+def test_latency_cost_and_token_deltas() -> None:
+    base = run_summary("b", {}, extra=[priced("a", 100, 0.01, 50), priced("a", 300, 0.03, 150)])
+    head = run_summary("h", {}, extra=[priced("a", 400, 0.05, 300), priced("a", 600, 0.07, 300)])
+    comparison = compare_runs(base, head)
+    assert comparison.latency_p50_ms == (200, 500)
+    assert Comparison.change(comparison.latency_p50_ms) == 300
+    assert Comparison.change(comparison.total_cost_usd) == pytest.approx(0.08)
+    assert Comparison.change(comparison.total_tokens) == 400
+
+
+def test_missing_measurements_have_no_change() -> None:
+    comparison = compare_runs(run_summary("b", {"a": "p"}), run_summary("h", {"a": "p"}))
+    assert Comparison.change(comparison.latency_p95_ms) is None
+    assert Comparison.change(comparison.total_cost_usd) is None
