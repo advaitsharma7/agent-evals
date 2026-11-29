@@ -15,6 +15,7 @@ from agent_evals.reports.fmt import (
     signed_usd,
     usd,
 )
+from agent_evals.results import AttemptRecord
 from agent_evals.storage import RunSummary
 
 _KIND_STYLE = {
@@ -105,3 +106,22 @@ def print_comparison(console: Console, comparison: Comparison) -> None:
             style=_KIND_STYLE.get(diff.kind, ""),
         )
     console.print(table)
+
+
+def print_failures(console: Console, attempts: list[AttemptRecord], limit: int = 10) -> None:
+    """Why attempts did not pass: failed checks, or the adapter error."""
+    problems = [a for a in attempts if not a.passed]
+    if not problems:
+        return
+    console.print(f"\n[bold]{len(problems)} attempt(s) did not pass[/bold]")
+    for attempt in problems[:limit]:
+        label = f"{attempt.task_id}#{attempt.repeat + 1}"
+        if attempt.result.error:
+            console.print(f"  [yellow]{label}[/yellow] agent error: {attempt.result.error}")
+        for check in attempt.checks:
+            if not check.passed:
+                console.print(
+                    f"  [red]{label}[/red] {check.check} ({check.status}): {check.reason}"
+                )
+    if len(problems) > limit:
+        console.print(f"  ... and {len(problems) - limit} more (see the HTML report)")

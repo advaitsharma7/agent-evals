@@ -2,10 +2,11 @@ import io
 
 from rich.console import Console
 from tests.helpers.records import attempts
+from tests.helpers.runs import sample_run
 from tests.helpers.summaries import run_summary
 
 from agent_evals.compare import compare_runs
-from agent_evals.reports.terminal import print_comparison, print_run
+from agent_evals.reports.terminal import print_comparison, print_failures, print_run
 from agent_evals.storage import RunSummary
 from agent_evals.summary import summarize
 
@@ -57,3 +58,26 @@ def test_print_comparison_without_changes() -> None:
     console, buffer = capture()
     print_comparison(console, comparison)
     assert "no per-task changes" in buffer.getvalue()
+
+
+def test_print_failures_lists_reasons_and_errors() -> None:
+    _, records = sample_run()
+    console, buffer = capture()
+    print_failures(console, records)
+    out = buffer.getvalue()
+    assert "2 attempt(s) did not pass" in out
+    assert "order-status#2" in out
+    assert "output is missing 'shipped'" in out
+    assert "flaky#1 agent error: HTTP 503 from agent" in out
+
+
+def test_print_failures_is_silent_when_everything_passed() -> None:
+    console, buffer = capture()
+    print_failures(console, attempts("a", "pp"))
+    assert buffer.getvalue() == ""
+
+
+def test_print_failures_truncates() -> None:
+    console, buffer = capture()
+    print_failures(console, attempts("a", "f" * 12), limit=3)
+    assert "... and 9 more" in buffer.getvalue()
