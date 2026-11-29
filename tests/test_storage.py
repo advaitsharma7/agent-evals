@@ -1,9 +1,10 @@
+import json
 from pathlib import Path
 
 import pytest
 from tests.helpers.records import attempts
 
-from agent_evals.storage import RunStore, RunSummary, StorageError, json_lines, read_summary
+from agent_evals.storage import RunStore, RunSummary, StorageError, read_summary
 from agent_evals.summary import summarize
 
 
@@ -34,7 +35,7 @@ def test_files_have_the_documented_layout(tmp_path: Path) -> None:
     summary, records = make_summary()
     directory = RunStore(tmp_path).save(summary, records)
     assert sorted(p.name for p in directory.iterdir()) == ["results.jsonl", "summary.json"]
-    rows = json_lines(directory / "results.jsonl")
+    rows = [json.loads(line) for line in (directory / "results.jsonl").read_text().splitlines()]
     assert len(rows) == len(records)
     assert rows[0]["task_id"] == "a"
 
