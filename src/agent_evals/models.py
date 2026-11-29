@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class Message(BaseModel):
@@ -113,6 +113,15 @@ class Suite(BaseModel):
     description: str = ""
     defaults: SuiteDefaults = Field(default_factory=SuiteDefaults)
     tasks: list[Task] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _unique_task_ids(self) -> Suite:
+        seen: set[str] = set()
+        for task in self.tasks:
+            if task.id in seen:
+                raise ValueError(f"duplicate task id {task.id!r}")
+            seen.add(task.id)
+        return self
 
     def repeats_for(self, task: Task) -> int:
         return task.repeats if task.repeats is not None else self.defaults.repeats

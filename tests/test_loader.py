@@ -91,3 +91,14 @@ def test_unknown_task_field_is_reported() -> None:
 def test_missing_tasks_is_reported() -> None:
     with pytest.raises(SuiteError, match="tasks"):
         parse_suite("name: empty\n")
+
+
+def test_duplicate_task_ids_are_rejected() -> None:
+    text = """
+name: d
+tasks:
+  - {id: a, input: x, checks: [json_valid]}
+  - {id: a, input: y, checks: [json_valid]}
+"""
+    with pytest.raises(SuiteError, match="duplicate task id 'a'"):
+        parse_suite(text)
