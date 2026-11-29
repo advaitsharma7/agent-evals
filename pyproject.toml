@@ -45,6 +45,7 @@ packages = ["src/agent_evals"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
 asyncio_mode = "auto"
 addopts = "-ra"
 

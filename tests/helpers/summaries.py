@@ -1,11 +1,10 @@
 """Build RunSummary objects from compact descriptions of task outcomes."""
 
-from tests.helpers.records import attempts
-
 from agent_evals.models import AgentResult, Usage
 from agent_evals.results import AttemptRecord
 from agent_evals.storage import RunSummary
 from agent_evals.summary import summarize
+from tests.helpers.records import attempts
 
 
 def run_summary(
