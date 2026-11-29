@@ -11,14 +11,26 @@ from agent_evals.checks.base import CheckContext, CheckResult, run_check
 from agent_evals.judges.base import Judge
 from agent_evals.models import AgentInput, AgentResult, Suite, Task
 from agent_evals.results import AttemptRecord, derive_status
+from agent_evals.tracing import NoopTracer, Tracer
 
 ProgressCallback = Callable[[int, int, AttemptRecord], None]
 
 
-async def score(task: Task, result: AgentResult, judge: Judge | None) -> list[CheckResult]:
+async def score(
+    task: Task, result: AgentResult, judge: Judge | None, tracer: Tracer | None = None
+) -> list[CheckResult]:
     """Evaluate all of a task's checks against one agent result."""
+    tracer = tracer or NoopTracer()
     ctx = CheckContext(result=result, task=task, judge=judge)
-    return [await run_check(spec, ctx) for spec in task.checks]
+    results = []
+    for spec in task.checks:
+        with tracer.span("agent_evals.check", check=spec.type, task_id=task.id) as span:
+            outcome = await run_check(spec, ctx)
+            span.set("status", outcome.status)
+            span.set("passed", outcome.passed)
+            span.set("score", outcome.score)
+        results.append(outcome)
+    return results
 
 
 async def invoke(agent: Agent, agent_input: AgentInput, timeout_s: float) -> AgentResult:
@@ -38,15 +50,16 @@ async def invoke(agent: Agent, agent_input: AgentInput, timeout_s: float) -> Age
     return result
 
 
-async def run_attempt(
+async def _attempt(
     task: Task,
     repeat: int,
     agent: Agent,
     judge: Judge | None,
     timeout_s: float,
-    retries: int = 0,
-    retry_delay_s: float = 0.0,
-    seed: int | None = None,
+    retries: int,
+    retry_delay_s: float,
+    seed: int | None,
+    tracer: Tracer,
 ) -> AttemptRecord:
     """Run one attempt, retrying only when the adapter reports an error.
 
@@ -67,7 +80,7 @@ async def run_attempt(
         await asyncio.sleep(retry_delay_s * 2 ** (tries - 1))
         tries += 1
         result = await invoke(agent, agent_input, timeout_s)
-    checks = [] if result.error is not None else await score(task, result, judge)
+    checks = [] if result.error is not None else await score(task, result, judge, tracer)
     return AttemptRecord(
         task_id=task.id,
         repeat=repeat,
@@ -80,6 +93,34 @@ async def run_attempt(
     )
 
 
+async def run_attempt(
+    task: Task,
+    repeat: int,
+    agent: Agent,
+    judge: Judge | None,
+    timeout_s: float,
+    retries: int = 0,
+    retry_delay_s: float = 0.0,
+    seed: int | None = None,
+    tracer: Tracer | None = None,
+) -> AttemptRecord:
+    """Run one attempt inside a ``task_attempt`` span (see :func:`_attempt`)."""
+    tracer = tracer or NoopTracer()
+    with tracer.span("agent_evals.task_attempt", task_id=task.id, repeat=repeat) as span:
+        record = await _attempt(
+            task, repeat, agent, judge, timeout_s, retries, retry_delay_s, seed, tracer
+        )
+        usage = record.result.usage
+        span.set("status", record.status)
+        span.set("passed", record.passed)
+        span.set("latency_ms", record.result.latency_ms)
+        span.set("tries", record.tries)
+        span.set("input_tokens", usage.input_tokens if usage else None)
+        span.set("output_tokens", usage.output_tokens if usage else None)
+        span.set("cost_usd", usage.cost_usd if usage else None)
+    return record
+
+
 async def run_suite(
     suite: Suite,
     agent: Agent,
@@ -89,17 +130,20 @@ async def run_suite(
     retry_delay_s: float = 0.0,
     seed: int | None = None,
     on_attempt: ProgressCallback | None = None,
+    tracer: Tracer | None = None,
 ) -> list[AttemptRecord]:
     """Run every task ``repeats`` times and return the scored attempts.
 
     At most ``concurrency`` attempts are in flight at once. The returned list is in
     suite order (task order, then repeat) regardless of completion order.
-    ``on_attempt(done, total, record)`` is called as each attempt finishes.
+    ``on_attempt(done, total, record)`` is called as each attempt finishes. Spans for
+    the run, each attempt and each check are emitted through ``tracer``.
     """
     if concurrency < 1:
         raise ValueError("concurrency must be at least 1")
     if retries < 0:
         raise ValueError("retries must not be negative")
+    tracer = tracer or NoopTracer()
     semaphore = asyncio.Semaphore(concurrency)
     total = sum(suite.repeats_for(task) for task in suite.tasks)
     done = 0
@@ -107,7 +151,15 @@ async def run_suite(
     async def limited(task: Task, repeat: int) -> AttemptRecord:
         async with semaphore:
             record = await run_attempt(
-                task, repeat, agent, judge, suite.timeout_for(task), retries, retry_delay_s, seed
+                task,
+                repeat,
+                agent,
+                judge,
+                suite.timeout_for(task),
+                retries,
+                retry_delay_s,
+                seed,
+                tracer,
             )
         nonlocal done
         done += 1
@@ -118,4 +170,5 @@ async def run_suite(
     jobs = [
         limited(task, repeat) for task in suite.tasks for repeat in range(suite.repeats_for(task))
     ]
-    return list(await asyncio.gather(*jobs))
+    with tracer.span("agent_evals.run", suite=suite.name, attempts=total):
+        return list(await asyncio.gather(*jobs))

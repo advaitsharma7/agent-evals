@@ -1,10 +1,14 @@
 import asyncio
 
 import pytest
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 from agent_evals.loader import parse_suite
-from agent_evals.models import AgentInput, AgentResult, ToolCall
+from agent_evals.models import AgentInput, AgentResult, ToolCall, Usage
 from agent_evals.runner import run_suite
+from agent_evals.tracing import OtelTracer
 
 SUITE = """
 name: demo
@@ -242,3 +246,35 @@ async def test_progress_callback_sees_every_attempt() -> None:
         on_attempt=lambda done, total, record: seen.append((done, total, record.task_id)),
     )
     assert seen == [(1, 3, "greet"), (2, 3, "greet"), (3, 3, "lookup")]
+
+
+async def test_spans_for_run_attempts_and_checks() -> None:
+    exporter = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+
+    class Priced:
+        async def run(self, task_input: AgentInput) -> AgentResult:
+            return AgentResult(output="hello", usage=Usage(input_tokens=3, output_tokens=2))
+
+    text = (
+        "name: traced\ntasks:\n"
+        "  - {id: a, input: x, checks: [{contains: hello}, {contains: zzz}]}\n"
+    )
+    await run_suite(parse_suite(text), Priced(), tracer=OtelTracer(provider.get_tracer("t")))
+
+    spans = exporter.get_finished_spans()
+    by_name: dict[str, list] = {}
+    for span in spans:
+        by_name.setdefault(span.name, []).append(span)
+    assert len(by_name["agent_evals.run"]) == 1
+    assert by_name["agent_evals.run"][0].attributes["suite"] == "traced"
+    (attempt,) = by_name["agent_evals.task_attempt"]
+    assert attempt.attributes["task_id"] == "a"
+    assert attempt.attributes["passed"] is False
+    assert attempt.attributes["status"] == "fail"
+    assert attempt.attributes["input_tokens"] == 3
+    assert attempt.attributes["output_tokens"] == 2
+    assert "cost_usd" not in attempt.attributes
+    assert [s.attributes["passed"] for s in by_name["agent_evals.check"]] == [True, False]
+    assert {s.parent.span_id for s in by_name["agent_evals.check"]} == {attempt.context.span_id}
