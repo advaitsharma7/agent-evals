@@ -93,3 +93,15 @@ def test_judge_docs_suite_snippet_loads() -> None:
     document = {"name": "x", "tasks": [{"id": "a", "input": "hi", **yaml.safe_load(block)}]}
     check = parse_suite(yaml.safe_dump(document)).tasks[0].checks[0]
     assert check.params["threshold"] == 0.8
+
+
+def test_numbers_quoted_in_statistics_md_match_the_implementation() -> None:
+    from agent_evals.stats import pass_hat_k, wilson_interval
+
+    low, high = wilson_interval(10, 10)
+    assert round(low, 2) == 0.72
+    assert high == pytest.approx(1.0)
+    low, high = wilson_interval(8, 10)
+    assert (round(low, 2), round(high, 2)) == (0.49, 0.94)
+    # "passes 90% of single attempts ... all 5 attempts well under 60%": 0.9**5 = 0.59
+    assert pass_hat_k(1000, 900, 5) < 0.6
