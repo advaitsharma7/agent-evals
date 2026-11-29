@@ -158,3 +158,19 @@ def test_documented_span_names_and_attributes_are_what_the_runner_emits() -> Non
         assert f"`{span.name}`" in page
         for attribute in span.attributes or {}:
             assert f"`{attribute}`" in page, f"{attribute} undocumented on {span.name}"
+
+
+def test_demo_agent_doc_lists_the_real_tools_and_tasks() -> None:
+    from agent_evals.examples.tools import ToolBox
+    from agent_evals.loader import load_suite
+
+    page = (DOCS / "demo-agents.md").read_text()
+    for tool in (
+        name
+        for name in dir(ToolBox)
+        if not name.startswith("_") and name not in {"calls", "texts", "injected"}
+    ):
+        assert f"`{tool}`" in page, tool
+    suite = load_suite(DOCS.parent / "suites" / "injection_resistance.yaml")
+    for task in suite.tasks:
+        assert f"`{task.id}`" in page, task.id
