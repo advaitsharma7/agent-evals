@@ -18,7 +18,7 @@ HTTP or a subprocess.
 ## Quickstart (offline, no API key)
 
 ```bash
-git clone <this repository> && cd agent-evals
+git clone https://github.com/advaitsharma7/agent-evals && cd agent-evals
 python -m venv .venv && . .venv/bin/activate
 pip install -e .
 ```
