@@ -6,6 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
+from agent_evals.storage import RunSummary
 from agent_evals.summary import TaskSummary
 
 DiffKind = Literal[
@@ -71,3 +72,51 @@ def diff_tasks(
     diffs = [classify(base_by_id.get(t.id), t, pass_threshold) for t in head]
     diffs += [classify(t, None, pass_threshold) for t in base if t.id not in head_by_id]
     return diffs
+
+
+class Comparison(BaseModel):
+    """Result of comparing a base run with a head run."""
+
+    base_id: str
+    head_id: str
+    base_rate: float | None
+    head_rate: float | None
+    base_ci: tuple[float, float]
+    head_ci: tuple[float, float]
+    base_errors: int
+    head_errors: int
+    tasks: list[TaskDiff]
+
+    @property
+    def rate_delta(self) -> float | None:
+        if self.base_rate is None or self.head_rate is None:
+            return None
+        return self.head_rate - self.base_rate
+
+    @property
+    def intervals_overlap(self) -> bool:
+        """True when the two Wilson intervals overlap.
+
+        Overlap means the change is within what chance alone could produce at this
+        sample size (a conservative reading: non-overlap is sufficient for a real
+        change, overlap is not proof of none).
+        """
+        return self.base_ci[0] <= self.head_ci[1] and self.head_ci[0] <= self.base_ci[1]
+
+    def of_kind(self, *kinds: DiffKind) -> list[TaskDiff]:
+        return [d for d in self.tasks if d.kind in kinds]
+
+
+def compare_runs(base: RunSummary, head: RunSummary, pass_threshold: float = 0.5) -> Comparison:
+    """Compare ``head`` against ``base`` (the run being checked against the baseline)."""
+    return Comparison(
+        base_id=base.run_id,
+        head_id=head.run_id,
+        base_rate=base.stats.pass_rate,
+        head_rate=head.stats.pass_rate,
+        base_ci=(base.stats.ci_low, base.stats.ci_high),
+        head_ci=(head.stats.ci_low, head.stats.ci_high),
+        base_errors=base.stats.errors,
+        head_errors=head.stats.errors,
+        tasks=diff_tasks(base.stats.tasks, head.stats.tasks, pass_threshold),
+    )
