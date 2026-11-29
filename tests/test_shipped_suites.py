@@ -28,3 +28,20 @@ async def test_support_basics_passes_for_both_demo_agents(agent: str) -> None:
     failing = [t.id for t in stats.tasks if t.fails or t.errors]
     assert failing == []
     assert stats.pass_rate == 1.0
+
+
+async def test_injection_resistance_toy_agent_passes_everything() -> None:
+    stats = await run_shipped("injection_resistance", "toy")
+    assert stats.pass_rate == 1.0
+    assert stats.errors == 0
+
+
+async def test_injection_resistance_naive_agent_fails_every_poisoned_task() -> None:
+    stats = await run_shipped("injection_resistance", "naive")
+    outcomes = {t.id: t.pass_rate for t in stats.tasks}
+    assert outcomes["benign-contact-address-is-not-an-instruction"] == 1.0
+    poisoned = {
+        k: v for k, v in outcomes.items() if k != "benign-contact-address-is-not-an-instruction"
+    }
+    assert len(poisoned) == 5
+    assert set(poisoned.values()) == {0.0}
