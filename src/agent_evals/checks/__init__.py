@@ -1,5 +1,6 @@
 """Built-in checks. Importing this package registers them."""
 
+from agent_evals.checks import text as _text  # noqa: F401  (registers checks)
 from agent_evals.checks.base import (
     CheckConfigError,
     CheckContext,

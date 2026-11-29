@@ -70,9 +70,9 @@ def test_duplicate_registration_is_rejected(scratch_registry: None) -> None:
 
 
 def test_unknown_check_suggests_close_match(scratch_registry: None) -> None:
-    register("contains", StrictParams)(lambda ctx, params: passed())
-    with pytest.raises(CheckConfigError, match="Did you mean 'contains'"):
-        get_check("contian")
+    register("widget", StrictParams)(lambda ctx, params: passed())
+    with pytest.raises(CheckConfigError, match="Did you mean 'widget'"):
+        get_check("widgit")
 
 
 def test_invalid_params_are_reported(scratch_registry: None) -> None:
